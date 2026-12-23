@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+
+# Secrets and personal data
+.env
+.env.*
+.streamlit/secrets.toml
+openrouter.json
+profiles.json
+data/
+*.sqlite3*
+*.db
+*.pdf
+*.docx
+
+# Local work that is not part of the app
+tmp/
+linkedin_post/

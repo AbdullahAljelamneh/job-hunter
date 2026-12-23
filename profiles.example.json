@@ -1,0 +1,13 @@
+{
+  "ai_engineer": {
+    "profile_id": "ai_engineer",
+    "name": "AI Engineer",
+    "target_roles": ["AI Engineer", "Machine Learning Engineer"],
+    "skills": ["Python", "PyTorch", "RAG", "Docker", "SQL"],
+    "industries": ["healthcare AI"],
+    "excluded_terms": [],
+    "min_score": 40,
+    "degree": "bachelor",
+    "years_experience": 1
+  }
+}

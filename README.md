@@ -1,0 +1,100 @@
+# Job Finder Agent
+
+A local-first job search assistant for AI and ML roles. It gathers listings from many public sources, scores them against your profile, learns from your 👍 / 👎, and shows at most five matches per search.
+
+![Job Finder showing ranked matches](docs/screenshot.png)
+
+*The companies and jobs in this screenshot are made up.*
+
+## Features
+
+- **Many sources, one list.** 16 job feeds and boards, plus a starter list of more than 500 company career boards. Duplicate listings are merged.
+- **Explained scores.** Each match shows which titles, skills and location rules produced its score.
+- **Learns from feedback.** Every rating, and any note you add, moves similar jobs up or down by up to 25 points. This runs locally and needs no AI service.
+- **Optional AI re-rank.** With an [OpenRouter](https://openrouter.ai/) key, a small LLM re-scores the shortlist and gives a short reason. Results are cached, so an unchanged search is not billed twice.
+- **Realistic filtering.** Drops stale posts, roles that are too senior, and remote jobs limited to countries you can't work from.
+- **Private by default.** Your profile, ratings, API key and job history stay in a git-ignored `data/` folder.
+
+It does not apply to jobs or send messages for you.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Job feeds and<br>startup boards] --> C[(SQLite)]
+    B[Company<br>career boards] --> C
+    C --> D[Rule score<br>role, skills, location]
+    D --> E[Learned adjustment<br>from your ratings]
+    E --> F{API key set?}
+    F -- yes --> G[LLM re-rank<br>of the top 20]
+    F -- no --> H[Top 5 matches]
+    G --> H
+    H -- 👍 / 👎 --> E
+```
+
+With the AI step on, the final score is 40% rules and learning, 60% AI fit.
+
+| File | Role |
+| --- | --- |
+| `job_finder/app.py` | Streamlit interface |
+| `job_finder/search.py` | Runs a search from fetching to final list |
+| `job_finder/sources.py` | Adapters for feeds and career boards |
+| `job_finder/matching.py` | Rule-based scoring and filters |
+| `job_finder/learning.py` | Learns feature weights from ratings |
+| `job_finder/ai_rank.py` | Optional LLM re-rank |
+| `job_finder/storage.py` | SQLite storage |
+
+## Getting started
+
+You need Python 3.10 or newer. Run these commands from the project folder.
+
+**1. Create your profile**
+
+```powershell
+mkdir data
+copy profiles.example.json data\profiles.json
+```
+
+Edit `data/profiles.json` with your own roles, skills, degree and years of experience. Skills can also be changed in the app.
+
+**2. Start the app**
+
+On Windows, double-click `run.bat`. It creates a virtual environment, installs the requirements and opens the app. To do it by hand:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run job_finder/app.py
+```
+
+**3. Search**
+
+Pick your profile and positions in the sidebar, then press **Find jobs**.
+
+**4. Turn on AI re-rank (optional)**
+
+Add an OpenRouter key under **Settings → AI re-rank**, or set the `OPENROUTER_API_KEY` environment variable. When it is on, your profile, recent ratings and the shortlisted jobs are sent to OpenRouter.
+
+## Adapting it
+
+The location rules are written for a junior to mid-level candidate based in Jordan: worldwide remote and Jordan first, then the Gulf, then Europe. To change that, edit the location rules in `job_finder/matching.py` and the prompt in `job_finder/ai_rank.py`.
+
+You can add company boards in the app or import a CSV that follows `companies.example.csv`. Supported platforms are Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio and Teamtailor.
+
+## Tests
+
+The tests run offline with fake responses:
+
+```powershell
+python tests\test_ats_adapters.py .
+python tests\test_learning.py .
+python tests\test_new_sources.py .
+python tests\test_ranking.py .
+```
+
+`tests/live_check.py` calls the real sources, and `tests/live_ai_check.py` runs a real search that can use OpenRouter credit.
+
+## Source terms
+
+This is a personal project and is not affiliated with any of the sites it reads. Some sites limit automated access. Y Combinator's [terms](https://www.ycombinator.com/legal/), for example, prohibit scraping. Check each site's terms before using its adapter, and remove any you don't have permission to use from `PUBLIC_FEEDS` in `job_finder/sources.py`.
