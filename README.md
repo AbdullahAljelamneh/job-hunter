@@ -20,7 +20,7 @@ It does not apply to jobs or send messages for you.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Job feeds and<br>startup boards] --> C[(SQLite)]
     B[Company<br>career boards] --> C
     C --> D[Rule score<br>role, skills, location]
