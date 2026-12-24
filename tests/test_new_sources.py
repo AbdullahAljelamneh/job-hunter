@@ -65,7 +65,7 @@ RESP["https://www.producthunt.com/feed"] = '<feed xmlns="http://www.w3.org/2005/
 items, errors = S.startup_news()
 assert not errors and [i["title"] for i in items] == ["Acme raises $20M Series A", "Tickabee"] and items[1]["url"].endswith("tickabee"), (items, errors)
 
-assert len(S.PUBLIC_FEEDS) == 16 and len({n for n, _, _ in S.PUBLIC_FEEDS}) == 16
+assert len(S.PUBLIC_FEEDS) == 17 and len({n for n, _, _ in S.PUBLIC_FEEDS}) == 17
 print("all offline source tests passed")
 
 # Employer descriptions for VC board jobs
@@ -105,3 +105,40 @@ j = S.waas_jobs(("a", "b"))
 assert len(j) == 1 and j[0].url == "https://www.workatastartup.com/jobs/93644" and j[0].salary == "$150K - $320K" and "Clinical AI" in j[0].description and j[0].workplace_type == "remote", j
 assert S.ats_supported("https://jobs.ashbyhq.com/x/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") and not S.ats_supported("https://ats.rippling.com/x/1")
 print("a16z and Work at a Startup tests passed")
+
+# X hiring posts: off with no token, and posts become leads when a token is set
+import os, tempfile
+from pathlib import Path
+S.X_CONFIG_PATH = Path(tempfile.mkdtemp()) / "x.json"
+os.environ.pop("X_BEARER_TOKEN", None)
+assert S.x_jobs() == [] and not S.x_jobs.enabled(), "no key, no calls"
+S.X_CONFIG_PATH.write_text(json.dumps({"bearer_token": "t0k"}), encoding="utf-8")
+RESP["https://api.x.com/2/tweets/search/recent"] = json.dumps({
+    "data": [{"id": "77", "author_id": "5", "created_at": "2026-12-22T10:00:00.000Z",
+              "text": "We're hiring an AI Engineer\nRemote, MENA. Python, RAG, LLM agents."}],
+    "includes": {"users": [{"id": "5", "name": "Acme AI", "username": "acmeai"}]}})
+before = len(CALLS)
+j = S.x_jobs()
+assert S.x_jobs.enabled() and len(j) == 1, j
+assert j[0].company == "Acme AI" and j[0].url == "https://x.com/acmeai/status/77" and "AI Engineer" in j[0].title, j[0]
+assert CALLS[before][2] == {"Authorization": "Bearer t0k"}, CALLS[before]
+print("X hiring posts tests passed")
+
+# Workable: the widget API answers 429, so the careers-page API is used, with descriptions only for AI titles
+def _wk(body):
+    return json.dumps({"total": 2, "results": [
+        {"shortcode": "AAA", "title": "Junior AI Engineer", "location": {"city": "Amman", "country": "Jordan"},
+         "workplace": "remote", "published": "2026-12-20T00:00:00.000Z", "type": "full"},
+        {"shortcode": "BBB", "title": "Accountant", "location": {"city": "Riyadh", "country": "Saudi Arabia"},
+         "workplace": "on_site", "published": "2026-12-01T00:00:00.000Z"}]})
+def _limited(body):
+    raise S.SourceError("HTTP 429 from apply.workable.com")
+RESP["https://apply.workable.com/api/v1/widget/accounts/mena"] = _limited
+RESP["https://apply.workable.com/api/v3/accounts/mena/jobs"] = _wk
+RESP["https://apply.workable.com/api/v2/accounts/mena/jobs/AAA"] = json.dumps({"description": "<p>RAG</p>", "requirements": "<p>0-2 years</p>"})
+before = len(CALLS)
+j = S.workable_jobs(S.CompanySeed("Mena", "workable", "mena"))
+assert [(x.title, x.location, x.workplace_type) for x in j] == [("Junior AI Engineer", "Amman, Jordan", "remote"), ("Accountant", "Riyadh, Saudi Arabia", "onsite")], j
+assert "RAG" in j[0].description and j[1].description == "" and j[0].url == "https://apply.workable.com/mena/j/AAA/"
+assert not any("jobs/BBB" in c[0] for c in CALLS[before:]), "no detail call for non-AI titles"
+print("Workable careers-page fallback tests passed")

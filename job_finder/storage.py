@@ -6,6 +6,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .matching import is_expired
 from .models import CompanySeed, Job
 
 
@@ -249,6 +250,35 @@ class Store:
                 ),
             )
         return key, existing is None
+
+    def purge_expired(self, now: datetime | None = None) -> int:
+        """Delete listings past the age limit (matching.is_expired) and return how many went.
+
+        Saved, dismissed and rated jobs are kept, for any profile."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT dedupe_key, source, published_at, last_seen FROM jobs "
+                "WHERE recommendation_state NOT IN ('saved', 'dismissed') "
+                "AND dedupe_key NOT IN (SELECT dedupe_key FROM feedback)"
+            ).fetchall()
+            keys = [(row["dedupe_key"],) for row in rows if is_expired(dict(row), now)]
+            conn.executemany("DELETE FROM ai_scores WHERE dedupe_key=?", keys)
+            conn.executemany("DELETE FROM jobs WHERE dedupe_key=?", keys)
+        if keys:
+            self._shrink_file()
+        return len(keys)
+
+    def _shrink_file(self) -> None:
+        """Deleted rows leave empty space inside the file. Rebuild it once a quarter of it is empty."""
+        conn = self.connect()
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        if free * 4 < conn.execute("PRAGMA page_count").fetchone()[0]:
+            return
+        try:
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        except sqlite3.OperationalError:
+            pass  # file busy or disk full: the space is reused anyway
 
     def candidate_jobs(self, profile_id: str) -> list[dict]:
         with self.connect() as conn:

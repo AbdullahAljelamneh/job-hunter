@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
-from .matching import MAX_POSTING_AGE_DAYS, MAX_UNSEEN_DAYS, _normalize, _terms_regex, score_job, stale_reason  # noqa: F401
+from .matching import MAX_POSTING_AGE_DAYS, MAX_UNSEEN_DAYS, _normalize, _terms_regex, is_expired, score_job, stale_reason  # noqa: F401
 import hashlib
 import re
 import json
+import sqlite3
 
 from . import ai_rank
 from .learning import adjust, learn
@@ -179,6 +180,17 @@ def _boards_progress(progress):
     return lambda done, total: progress(f"Company boards: {done} of {total} checked")
 
 
+def _save_jobs(store: Store, jobs: list[Job]) -> int:
+    """Store fetched listings and return how many are new. Ones past the age limit are skipped, or every
+    search would add back what the cleanup deletes."""
+    now = datetime.now(timezone.utc)
+    created = 0
+    for job in jobs:
+        if not is_expired({"source": job.source, "published_at": job.published_at, "last_seen": now.isoformat()}, now):
+            created += int(store.save_job(job)[1])
+    return created
+
+
 def run_search(store: Store, profile: SearchProfile, company_batch_size: int = 20, max_results: int = 5,
                description_lookups: int = 20, progress=None) -> dict:
     run_id = store.create_run(profile.profile_id)
@@ -188,8 +200,18 @@ def run_search(store: Store, profile: SearchProfile, company_batch_size: int = 2
     fetched_jobs = 0
     companies_checked = 0
 
+    try:
+        deleted = store.purge_expired()
+        if deleted:
+            source_status.append({"source": "Old listings", "status": "updated",
+                                  "detail": f"Deleted {deleted} listings older than {MAX_POSTING_AGE_DAYS} days"})
+    except sqlite3.OperationalError as exc:  # e.g. database locked: search anyway, clean up next time
+        errors.append(f"Old listings not deleted: {exc}")
+
     due_feeds = []
     for name, fetcher, interval_minutes in PUBLIC_FEEDS:
+        if not getattr(fetcher, "enabled", lambda: True)():
+            continue  # a paid source with no key saved
         due, message = _feed_due(store, name, interval_minutes)
         if due:
             due_feeds.append((name, fetcher))
@@ -203,9 +225,7 @@ def run_search(store: Store, profile: SearchProfile, company_batch_size: int = 2
             errors.append(f"{name}: {error}")
             source_status.append({"source": name, "status": "error", "detail": error})
             continue
-        for job in jobs:
-            _, created = store.save_job(job)
-            fetched_jobs += int(created)
+        fetched_jobs += _save_jobs(store, jobs)
         store.set_source_state(name)
         source_status.append({"source": name, "status": "updated", "detail": f"Fetched {len(jobs)} listings"})
 
@@ -215,9 +235,7 @@ def run_search(store: Store, profile: SearchProfile, company_batch_size: int = 2
     for (row, company), (_, jobs, error) in zip(seeds, fetch_company_boards([c for _, c in seeds], progress=_boards_progress(progress))):
         label = f"{company.name} ({company.platform})"
         if jobs is not None:
-            for job in jobs:
-                _, created = store.save_job(job)
-                fetched_jobs += int(created)
+            fetched_jobs += _save_jobs(store, jobs)
             source_status.append({"source": label, "status": "updated", "detail": f"Fetched {len(jobs)} listings"})
         else:
             errors.append(f"{company.name}: {error}")

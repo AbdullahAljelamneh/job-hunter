@@ -155,7 +155,7 @@ with store.connect() as conn:
     stored = {r["dedupe_key"]: dict(r) for r in conn.execute("SELECT * FROM jobs")}
 assert stored[us_only]["location_bucket"] == "remote_restricted" and stored[us_only]["score"] > 0
 assert any("Not recommended" in n for n in json.loads(stored[us_only]["match_notes_json"]))
-assert any("Posted" in n for n in json.loads(stored[old]["match_notes_json"]))
+assert old not in stored, "listings over 60 days old are deleted"
 
 # --- 6. Dedupe keeps the highest score ---------------------------------------------------------------------------
 def item(key, company, title, score):
@@ -310,3 +310,25 @@ _item = {"score": 80.0, "row": {"company": "A", "title": "ML Engineer"}}
 assert SR._final_filter([dict(_item)], profile, ai_checked=True) == [], "not looked at by the AI step"
 assert SR._final_filter([dict(_item)], profile, ai_checked=False), "no AI step: rule score decides"
 print("epoch date, only-region and AI-gate tests passed")
+
+
+def _test_round_three():
+    from job_finder.matching import outside_jordan_hours
+    assert outside_jordan_hours("Hiring GMT-8 to GMT+2") and not outside_jordan_hours("UTC-5 to UTC+4")
+    assert location_bucket("REMOTE (all remote), Hiring GMT-8 to GMT+2", "", "") == "remote_restricted"
+    listed = {"published_at": (now - timedelta(days=70)).isoformat(), "last_seen": now.isoformat(), "source": "Foodics (Workable)"}
+    assert stale_reason(listed, now), "over 60 days is dropped even if the employer still lists it"
+    assert stale_reason({**listed, "source": "Remote OK"}, now), "aggregators keep old posts"
+    assert stale_reason({**listed, "published_at": (now - timedelta(days=130)).isoformat()}, now)
+    cv = SearchProfile("p", "P", target_roles=["AI Research Engineer"], degree="bachelor", years_experience=0.75)
+    research = score_job({"title": "AI Research Engineer (Agents)", "company": "T", "location": "Remote",
+                          "workplace_type": "remote", "description": "Degree in CS (MS/PhD preferred)."}, cv)
+    assert research["seniority_blocked"], research["notes"]
+    print("round three ranking tests passed")
+
+
+_test_round_three()
+from job_finder.matching import required_years
+assert required_years("0–2 years of experience") == 0 and required_years("2–4 years of professional experience") == 2
+assert required_years("3+ years of experience") == 3
+print("year range tests passed")

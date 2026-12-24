@@ -46,3 +46,31 @@ res = S.fetch_company_boards([CompanySeed("A", "workable", "acme"), CompanySeed(
 assert [r[0].name for r in res] == ["A", "B", "C"]
 assert res[0][1] and res[1][1] is None and "nope" in res[1][2] and res[2][1] is None
 print("ats adapter tests ok")
+
+
+def _test_workable_host_cap():
+    """Workable boards are fetched at most two at a time, however many workers the search uses."""
+    import threading, time
+    live, peak, lock = [0], [0], threading.Lock()
+
+    def slow(company):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.05)
+        with lock:
+            live[0] -= 1
+        return []
+
+    original = S.ATS_FETCHERS["workable"]
+    S.ATS_FETCHERS["workable"] = slow
+    try:
+        results = S.fetch_company_boards([CompanySeed(f"c{i}", "workable", f"c{i}") for i in range(8)], workers=8)
+    finally:
+        S.ATS_FETCHERS["workable"] = original
+    assert all(jobs == [] for _, jobs, _ in results), results
+    assert peak[0] <= 2, peak[0]
+    print("workable host cap test ok")
+
+
+_test_workable_host_cap()

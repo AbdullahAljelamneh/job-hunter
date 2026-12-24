@@ -9,6 +9,7 @@ ROLE_FAMILIES: dict[str, list[str]] = {
         "AI Engineer", "Artificial Intelligence Engineer", "Applied AI Engineer", "AI Software Engineer",
         "AI/ML Engineer", "AI Developer", "Generative AI Engineer", "GenAI Engineer",
         "AI Solutions Engineer", "AI Platform Engineer", "AI Research Engineer",
+        "AI Forward Engineer", "Forward Deployed AI Engineer", "AI Forward Deployed Engineer",
     ],
     "LLM / Agent Engineer": [
         "LLM Engineer", "Large Language Model Engineer", "AI Agent Engineer", "Agentic AI Engineer",

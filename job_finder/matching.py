@@ -166,6 +166,21 @@ def description_restricts_to_us(description: str) -> bool:
     return any(pattern.search(text) for pattern in _DESCRIPTION_RESTRICTION_RES)
 
 
+# "Hiring GMT-8 to GMT+2", "UTC-5 to UTC+1": a time-zone window for remote hires. Jordan is UTC+3.
+_TZ_RANGE_RE = re.compile(r"(?:gmt|utc)\s*([+\-\u2212]\s*\d{1,2})?\s*(?:to|-|\u2013|and)\s*(?:gmt|utc)?\s*([+\-\u2212]\s*\d{1,2})", re.I)
+JORDAN_UTC_OFFSET = 3
+
+
+def outside_jordan_hours(text: str) -> bool:
+    for match in _TZ_RANGE_RE.finditer(text or ""):
+        def offset(part):
+            return int(re.sub(r"\s", "", (part or "+0").replace("\u2212", "-")))
+        low, high = sorted((offset(match.group(1)), offset(match.group(2))))
+        if not low <= JORDAN_UTC_OFFSET <= high:
+            return True
+    return False
+
+
 def says_hybrid(description: str) -> bool:
     return bool(_HYBRID_RE.search(_normalize(description)))
 
@@ -197,6 +212,8 @@ def location_bucket(location: str, workplace_type: str = "", description: str = 
     if not hybrid and not is_remote and not loc and _DESCRIPTION_REMOTE_RE.search(_normalize(description)):
         is_remote = True
 
+    if is_remote and outside_jordan_hours(f"{raw} {description}"):
+        return "remote_restricted"
     if is_remote and worldwide:
         return "worldwide_remote"
     if _JORDAN_RE.search(loc):
@@ -236,6 +253,18 @@ def parse_datetime(value) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+# Longer limit for a job its employer's own board still lists. Equal to MAX_POSTING_AGE_DAYS means no
+# exception: everything over 60 days is dropped and deleted. Raise it (it was 120) to keep those jobs.
+MAX_BOARD_LISTED_AGE_DAYS = 60
+_BOARD_SOURCE_RE = re.compile(r"\((?:ashby|greenhouse|lever|personio|recruitee|smartrecruiters|teamtailor|workable)\)$", re.I)
+
+
+def _listed_on_board(job: dict, now: datetime) -> bool:
+    last_seen = parse_datetime(job.get("last_seen"))
+    return bool(_BOARD_SOURCE_RE.search(str(job.get("source") or "").strip())
+                and last_seen and (now - last_seen).days <= 2)
+
+
 def stale_reason(job: dict, now: datetime | None = None) -> str:
     """Why a posting is too old to recommend, or "" when it is fine.
 
@@ -245,7 +274,7 @@ def stale_reason(job: dict, now: datetime | None = None) -> str:
     published = parse_datetime(job.get("published_at"))
     if published:
         age = (now - published).days
-        if age > MAX_POSTING_AGE_DAYS:
+        if age > MAX_POSTING_AGE_DAYS and not (age <= MAX_BOARD_LISTED_AGE_DAYS and _listed_on_board(job, now)):
             return f"Posted {age} days ago (limit {MAX_POSTING_AGE_DAYS})."
         return ""
     last_seen = parse_datetime(job.get("last_seen"))
@@ -256,11 +285,22 @@ def stale_reason(job: dict, now: datetime | None = None) -> str:
     return ""
 
 
+def is_expired(job: dict, now: datetime | None = None) -> bool:
+    """Whether a listing is old enough to delete: posted too long ago or, when it has no usable date,
+    not seen in any fetch for MAX_POSTING_AGE_DAYS."""
+    now = now or datetime.now(timezone.utc)
+    if parse_datetime(job.get("published_at")):
+        return bool(stale_reason(job, now))
+    last_seen = parse_datetime(job.get("last_seen"))
+    return bool(last_seen and (now - last_seen).days > MAX_POSTING_AGE_DAYS)
+
+
 SENIOR_TITLE = re.compile(
     r"(?<![a-z0-9])(senior|sr|staff|principal|lead|head|director|manager|vp|vice president|architect|"
     r"distinguished|fellow|chief)(?![a-z0-9])", re.I)
 MAX_YEARS_REQUIRED = 5
-YEARS_REQUIRED = re.compile(r"(\d{1,2})\s*(?:\+|-\s*\d{1,2}|to\s*\d{1,2})?\s*\+?\s*(?:years|yrs)\b", re.I)
+# The first number is the minimum asked: "2-4 years" and "0–2 years" (en dash) mean 2 and 0.
+YEARS_REQUIRED = re.compile(r"(\d{1,2})\s*(?:\+|[-\u2013\u2014]\s*\d{1,2}|to\s*\d{1,2})?\s*\+?\s*(?:years|yrs)\b", re.I)
 
 
 def seniority_reason(job: dict) -> str:
@@ -280,6 +320,7 @@ PHD_RE = re.compile(r"(?<![a-z0-9])(?:ph\.? ?d\.?|doctorate|doctoral degree)(?![
 _PREFERRED_RE = re.compile(r"prefer|nice to have|a plus|is a plus|bonus|ideally|desirable|advantage|or equivalent", re.I)
 # Points off when a job asks a bit more than the CV has; far more than that is not recommended at all.
 PHD_PREFERRED_PENALTY = 20.0
+_RESEARCH_TITLE_RE = re.compile(r"(?<![a-z])(research|researcher|scientist)(?![a-z])", re.I)
 EXTRA_YEARS_PENALTY = 12.0
 
 
@@ -319,6 +360,8 @@ def qualification_check(job: dict, profile: SearchProfile) -> tuple[float, str, 
         ask = phd_ask(f"{title} {description}")
         if ask == "required":
             return 0.0, "asks for a PhD", []
+        if ask and _RESEARCH_TITLE_RE.search(title):
+            return 0.0, "research role that looks for a PhD", []
         if ask == "preferred":
             penalty += PHD_PREFERRED_PENALTY
             notes.append(f"Prefers a PhD (you have a {profile.degree or 'different degree'}): -{PHD_PREFERRED_PENALTY:.0f}")

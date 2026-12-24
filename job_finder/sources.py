@@ -3,12 +3,15 @@
 import html
 import http.cookiejar
 import json
+import os
 import re
 import urllib.error
+import threading
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable
 
 from .models import CompanySeed, Job
@@ -166,6 +169,12 @@ def workingnomads_jobs() -> list[Job]:
 GULF_COMPANY_BOARDS = [
     ("Careem", "greenhouse", "careem"), ("Tamara", "greenhouse", "tamara"),
     ("Ziina", "ashby", "ziina"), ("Lean Technologies", "ashby", "leantech"),
+    # Gulf, Jordan and Egypt companies with AI teams, each slug checked against the live board in Dec 2026.
+    ("Foodics", "workable", "foodics"), ("Lucidya", "workable", "lucidya"),
+    ("ProgressSoft", "workable", "progressoft"), ("Salla", "workable", "salla"),
+    ("Arabic.AI", "workable", "arabicai"), ("Property Finder", "teamtailor", "propertyfinder"),
+    ("Rasan (Tameeni)", "teamtailor", "rasan"), ("Thndr", "ashby", "thndr"),
+    ("Unifonic", "recruitee", "unifonic"),
 ]
 
 
@@ -630,6 +639,61 @@ def waas_jobs(queries: tuple[str, ...] = WAAS_QUERIES) -> list[Job]:
     return jobs
 
 
+# X (Twitter) hiring posts. Off until a bearer token is saved in data/x.json ({"bearer_token": "..."}) or the
+# X_BEARER_TOKEN variable: X has no free search, and each post read is billed to that account.
+X_CONFIG_PATH = Path("data/x.json")
+X_SEARCH_QUERY = (
+    '(hiring OR "we\'re hiring" OR "we are hiring" OR "join our team") '
+    '("AI engineer" OR "ML engineer" OR "machine learning engineer" OR "LLM engineer" OR "computer vision engineer") '
+    '(remote OR MENA OR Jordan OR Amman OR Dubai OR Riyadh OR Doha OR GCC) -is:retweet -is:reply lang:en'
+)
+
+
+def _x_token() -> str:
+    token = os.getenv("X_BEARER_TOKEN", "").strip()
+    if token:
+        return token
+    try:
+        saved = json.loads(X_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    return str(saved.get("bearer_token") or "").strip() if isinstance(saved, dict) else ""
+
+
+def x_jobs(max_results: int = 100) -> list[Job]:
+    """Recent X posts that look like AI/ML hiring for remote or MENA roles. Leads, not postings: the
+    post text is the description, and the poster is shown as the company."""
+    token = _x_token()
+    if not token:
+        return []
+    query = urllib.parse.urlencode({
+        "query": X_SEARCH_QUERY, "max_results": max(10, min(100, max_results)),
+        "tweet.fields": "created_at,author_id", "expansions": "author_id", "user.fields": "name,username",
+    })
+    payload = _get_json(f"https://api.x.com/2/tweets/search/recent?{query}",
+                        headers={"Authorization": f"Bearer {token}"})
+    if not isinstance(payload, dict):
+        raise SourceError("X returned an unexpected response.")
+    users = {u.get("id"): u for u in (payload.get("includes") or {}).get("users", []) if isinstance(u, dict)}
+    jobs = []
+    for post in payload.get("data") or []:
+        if not isinstance(post, dict) or not post.get("id"):
+            continue
+        user = users.get(post.get("author_id"), {})
+        handle = str(user.get("username") or "i")
+        text = re.sub(r"\s+", " ", str(post.get("text") or "")).strip()
+        url = f"https://x.com/{handle}/status/{post['id']}"
+        jobs.append(Job(
+            source="X hiring posts", source_job_id=str(post["id"]),
+            company=str(user.get("name") or handle), title=text[:120], url=url,
+            description=text, published_at=str(post.get("created_at") or ""), apply_url=url,
+        ))
+    return jobs
+
+
+x_jobs.enabled = lambda: bool(_x_token())
+
+
 PUBLIC_FEEDS: list[tuple[str, Callable[[], list[Job]], int]] = [
     # Conservative polling intervals also respect each board's published guidance.
     ("Remote OK", remoteok_jobs, 60),
@@ -642,6 +706,7 @@ PUBLIC_FEEDS: list[tuple[str, Callable[[], list[Job]], int]] = [
     ("HN Who's Hiring", hn_whos_hiring_jobs, 720),
     ("YC Work at a Startup", waas_jobs, 360),
     ("a16z portfolio", a16z_jobs, 720),
+    ("X hiring posts", x_jobs, 720),
     *[(label, _consider_fetcher(label, host, board_id), 720) for label, host, board_id in CONSIDER_BOARDS],
     *[(label, _getro_fetcher(label, collection_id, host), 720) for label, collection_id, host in GETRO_BOARDS],
 ]
@@ -776,9 +841,57 @@ def ashby_jobs(company: CompanySeed) -> list[Job]:
     return jobs
 
 
+WORKABLE_AI_TITLE = re.compile(r"(?<![a-z])(ai|ml|machine learning|data scien\w*|llm|computer vision|deep learning|nlp)(?![a-z])", re.I)
+
+
+def _workable_v3_jobs(company: CompanySeed, account: str) -> list[Job]:
+    """Workable's careers-page API. Its list has no descriptions, so only AI/ML-looking titles get a
+    second call for theirs; the rest are kept title-only."""
+    jobs, token = [], None
+    for _ in range(10):  # 10 per page; 100 postings is plenty for one company
+        body = {"query": "", "location": [], "department": [], "worktype": [], "remote": []}
+        if token:
+            body["token"] = token
+        payload = _get_json(f"https://apply.workable.com/api/v3/accounts/{account}/jobs", body=body)
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            raise SourceError(f"Workable returned an unexpected response for {company.name}.")
+        for item in payload["results"]:
+            if not isinstance(item, dict) or not item.get("shortcode"):
+                continue
+            loc = item.get("location") if isinstance(item.get("location"), dict) else {}
+            title = str(item.get("title") or "")
+            description = ""
+            if WORKABLE_AI_TITLE.search(title):
+                try:
+                    detail = _get_json(f"https://apply.workable.com/api/v2/accounts/{account}/jobs/{item['shortcode']}")
+                    if isinstance(detail, dict):
+                        description = _plain_text(f"{detail.get('description') or ''} {detail.get('requirements') or ''}")
+                except SourceError:
+                    pass
+            url = f"https://apply.workable.com/{account}/j/{item['shortcode']}/"
+            jobs.append(Job(
+                source=f"{company.name} (Workable)", source_job_id=str(item["shortcode"]), company=company.name,
+                title=title, url=url,
+                location=", ".join(str(p) for p in (loc.get("city"), loc.get("country")) if p),
+                description=description, published_at=str(item.get("published") or ""),
+                workplace_type={"remote": "remote", "hybrid": "hybrid", "on_site": "onsite"}.get(str(item.get("workplace") or ""), ""),
+                job_type=str(item.get("type") or ""), apply_url=url,
+            ))
+        token = payload.get("nextPage")
+        if not token:
+            break
+    return jobs
+
+
 def workable_jobs(company: CompanySeed) -> list[Job]:
     account = urllib.parse.quote(company.slug.strip(), safe="")
-    payload = _get_json(f"https://apply.workable.com/api/v1/widget/accounts/{account}?details=true")
+    try:
+        payload = _get_json(f"https://apply.workable.com/api/v1/widget/accounts/{account}?details=true")
+    except SourceError as exc:
+        # The older widget API rate-limits hard (HTTP 429 for hours); the careers-page API still answers.
+        if "429" not in str(exc):
+            raise
+        return _workable_v3_jobs(company, account)
     if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
         raise SourceError(f"Workable returned an unexpected response for {company.name}.")
     jobs = []
@@ -974,6 +1087,8 @@ ATS_FETCHERS: dict[str, Callable[[CompanySeed], list[Job]]] = {
 
 
 BOARDS_DEADLINE = "Skipped: search time limit reached (will retry next search)"
+# Workable answers HTTP 429 when many of its boards are fetched at once (seen at ~48 in parallel).
+HOST_LIMITS: dict[str, threading.BoundedSemaphore] = {"workable": threading.BoundedSemaphore(2)}
 
 
 def fetch_company_boards(companies: list[CompanySeed], workers: int = 32, deadline_seconds: float = 80.0,
@@ -990,7 +1105,11 @@ def fetch_company_boards(companies: list[CompanySeed], workers: int = 32, deadli
         fetcher = ATS_FETCHERS.get(company.platform)
         if not fetcher:
             return None, f"Unsupported platform {company.platform}"
+        limit = HOST_LIMITS.get(company.platform)
         try:
+            if limit:
+                with limit:
+                    return fetcher(company), ""
             return fetcher(company), ""
         except SourceError as exc:
             return None, str(exc)
@@ -1020,6 +1139,8 @@ def fetch_company_boards(companies: list[CompanySeed], workers: int = 32, deadli
 
 # Boards with no public feed, or whose terms forbid automated collection. Shown as manual links only.
 SOURCE_SHORTCUTS = [
+    ("Bayt (Jordan AI jobs)", "https://www.bayt.com/en/jordan/jobs/ai-and-tech-jobs-in-amman/", "Biggest MENA job board; browse by hand"),
+    ("GulfTalent", "https://www.gulftalent.com/jordan/jobs", "Gulf and Jordan listings; browse by hand"),
     ("YC Work at a Startup", "https://www.workatastartup.com/jobs", "Also searched automatically; applying needs a free YC account"),
     ("YC jobs directory", "https://www.ycombinator.com/jobs", "YC roles also arrive via the HN Jobs feed"),
     ("a16z Portfolio Jobs", "https://jobs.a16z.com/jobs", "Also searched automatically"),
