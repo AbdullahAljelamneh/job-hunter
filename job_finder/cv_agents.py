@@ -1,7 +1,7 @@
 """Tailor the CV to a job and have a second AI agent review it, through OpenRouter.
 
 The tailor drafts, code checks every claim against the master CV (cv_builder.guard), and the reviewer reads
-the draft with fresh eyes. Problems go back to the tailor once. Anything still unsupported after that is
+the draft with fresh eyes. Problems go back to the tailor, at most twice. Anything still unsupported after that is
 replaced by the user's own wording, so a finished CV never contains an invented claim.
 
 The rules both agents follow live in job_finder/cv_rules, shared with the tailor-cv Claude skill. Contact details
@@ -18,6 +18,7 @@ from . import ai_rank, cv_builder
 RULES_DIR = Path(__file__).resolve().parent / "cv_rules"
 MIN_POSTING_CHARS = 400  # a title or a teaser is not enough to tailor from
 MAX_POSTING_CHARS = 12000
+MAX_FIX_ROUNDS = 2  # each round is one tailor call and one reviewer call
 
 
 class CVAgentError(RuntimeError):
@@ -101,18 +102,20 @@ def tailor_cv(job: dict, profile_id: str, config: dict | None = None, post=None,
     draft = _shape(_ask("tailor.md", task, config, post, usage))
     problems = cv_builder.guard(draft, master)
     review = _review(facts, draft, posting, config, post, usage)
-    if problems or review["issues"]:
+    for _ in range(MAX_FIX_ROUNDS):
+        if not problems and not review["issues"]:
+            break
         draft = _shape(_ask("tailor.md", {**task, "your_draft": draft, "problems": problems + review["issues"]},
                             config, post, usage))
-        draft = cv_builder.repair(draft, master, cv_builder.guard(draft, master))
+        draft, problems = cv_builder.repair(draft, master, cv_builder.guard(draft, master)), []
         review = _review(facts, draft, posting, config, post, usage)
-        untrue = [i for i in review["issues"] if i["kind"] == "unsupported"]
-        if untrue:  # the reviewer still doubts it: use the user's own words there
-            places = {"headline", "summary"} | {f"bullets.{entry}[{n}]" for entry, items in draft["bullets"].items()
-                                                for n in range(len(items))}
-            draft = cv_builder.repair(draft, master, untrue)
-            review["issues"] = [i for i in review["issues"] if i["kind"] != "unsupported" or i["where"] not in places]
-            review["verdict"] = "fix" if review["issues"] else "pass"
+    untrue = [i for i in review["issues"] if i["kind"] == "unsupported"]
+    if untrue:  # the reviewer still doubts it: use the user's own words there
+        places = {"headline", "summary"} | {f"bullets.{entry}[{n}]" for entry, items in draft["bullets"].items()
+                                            for n in range(len(items))}
+        draft = cv_builder.repair(draft, master, untrue)
+        review["issues"] = [i for i in review["issues"] if i["kind"] != "unsupported" or i["where"] not in places]
+        review["verdict"] = "fix" if review["issues"] else "pass"
     draft["base"] = start["base"]
     result = cv_builder.save_cv(draft, master, posting,
                                 {"company": job.get("company", ""), "title": job.get("title", ""),

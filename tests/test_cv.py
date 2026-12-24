@@ -58,6 +58,25 @@ def test_repair_and_keywords():
                       "not_in_posting": ["Haskell"]}, report
 
 
+def test_long_forms_and_reworded_skills():
+    m = copy.deepcopy(master)
+    m["skills"]["LLMs"] = ["RAG (ChromaDB)", "Tool calling"]
+    draft = cv.base_draft(m, "ai_engineer")
+    draft["skills"] = [{"group": "LLMs", "items": ["Retrieval-Augmented Generation (RAG)", "Tool calling", "Rust"]}]
+    fixed = cv.repair(draft, m, cv.guard(draft, m))
+    assert fixed["skills"] == [{"group": "LLMs", "items": ["RAG (ChromaDB)", "Tool calling"]}], fixed["skills"]
+    m["skills"]["LLMs"].append("PostgreSQL / SQL")
+    assert cv._real_skill("PostgreSQL", m) == "PostgreSQL / SQL" and not cv._real_skill("MySQL", m)
+    long = "Retrieval-Augmented Generation (RAG)"
+    draft = {**cv.base_draft(m, "ai_engineer"), "keywords": [long, "Large Language Models (LLMs)", "LangChain"]}
+    report = cv.keyword_report(draft, m, "Experience with Retrieval-Augmented Generation, LLMs and LangChain.")
+    assert report["covered"] == [long] and report["gaps"] == ["Large Language Models (LLMs)", "LangChain"], report
+    draft["summary"] = "ML engineer at Acme building Retrieval-Augmented Generation (RAG) chatbots."
+    assert cv.guard(draft, m) == [], cv.guard(draft, m)
+    draft["summary"] = "ML engineer at Acme building Large Language Models."
+    assert cv.guard(draft, m), "a long form the facts do not cover is still a new claim"
+
+
 def test_word_file():
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "cv.docx"
@@ -98,7 +117,7 @@ def test_agents():
         lie = bullet("Built an image classifier on Kubernetes.")
         lie["summary"] = "ML engineer at Acme who builds everything alone."
         doubt = {"verdict": "fix", "issues": [{"where": "summary", "kind": "unsupported", "problem": "alone"}]}
-        post, seen = replies(lie, doubt, lie, doubt)
+        post, seen = replies(lie, doubt, lie, doubt, lie, doubt)
         done = cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)
         from docx import Document
         text = "\n".join(p.text for p in Document(done["path"]).paragraphs)
@@ -121,6 +140,7 @@ def test_agents():
 if __name__ == "__main__":
     test_guard()
     test_repair_and_keywords()
+    test_long_forms_and_reworded_skills()
     test_word_file()
     test_agents()
     print("CV tailor tests passed")

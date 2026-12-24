@@ -9,6 +9,8 @@ Compare the draft with the facts and the posting, in this order:
 3. **Reading.** Would a recruiter understand each bullet in one pass? Flag keyword stuffing, repeated points, vague claims, and grammar or spelling mistakes. Kind: `weak`.
 4. **ATS.** Flag symbols, abbreviations that are never spelled the way the posting spells them, and unusual wording for common skills. The layout is checked by code. Kind: `ats`.
 
+Fixed on purpose, so never raise them: the wording of a skill (items must match the facts exactly; you may ask to add, drop or reorder them), "|" and "&" in the headline, names, dates, headings and layout.
+
 Only raise points that are worth changing. Do not ask for facts the person does not have, and do not raise taste. A posting requirement the person lacks is a gap, not an issue.
 
 Reply with JSON only:

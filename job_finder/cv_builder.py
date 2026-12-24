@@ -28,6 +28,8 @@ MAX_WORDS = 550  # about one page in this layout
 INFLATED = ("led", "leading", "lead", "managed", "headed", "spearheaded", "architected", "owned", "expert", "expertise",
             "senior", "principal", "production", "deployed", "at scale", "years", "extensive", "proven", "award",
             "certified", "master's", "phd")
+# Long forms that postings use for the short names in a CV. Listed one by one so nothing else slips through.
+LONG_FORMS = {"retrieval augmented generation": "RAG", "large language model": "LLM", "model context protocol": "MCP"}
 HEADINGS = ("SUMMARY", "EXPERIENCE", "PROJECTS", "SKILLS", "EDUCATION", "ADDITIONAL EXPERIENCE")
 
 
@@ -81,6 +83,24 @@ def _has(term: str, text: str) -> bool:
     return re.search(rf"(?<![\w+#]){pattern}(?:s|es)?(?![\w+#])", _norm(text)) is not None
 
 
+def _forms(keyword: str) -> list[str]:
+    """Every way to say a posting's term: "Retrieval-Augmented Generation (RAG)" is also either half alone."""
+    match = re.fullmatch(r"\s*(.+?)\s*\(([^()]+)\)\s*", keyword)
+    forms = [keyword, *(match.groups() if match else ())]
+    for long, short in LONG_FORMS.items():
+        if any(_has(long, f) or _has(short, f) and _norm(f).strip(" s") == short.casefold() for f in forms[:]):
+            forms += [long, short]
+    return list(dict.fromkeys(forms))
+
+
+def _shorten(text: str, facts: str) -> str:
+    """Swap spelled-out names for the short name the facts use, so spelling RAG out is not seen as a new claim."""
+    for long, short in LONG_FORMS.items():
+        if _has(short, facts):
+            text = re.sub(r"[\s-]+".join(long.split()) + "s?", short, text, flags=re.IGNORECASE)
+    return text
+
+
 def _numbers(text: str) -> set[str]:
     return {n.strip(".,").replace(",", "") for n in re.findall(r"\d[\d.,]*", text)}
 
@@ -116,6 +136,7 @@ def _same_word_family(word: str, facts: str) -> bool:
 def _claim_problems(where: str, text: str, evidence: str, corpus: str, keywords: list[str]) -> list[dict]:
     """evidence = the source text the numbers must come from; corpus = every fact in the master CV."""
     problems = []
+    text = _shorten(text, corpus)
 
     def add(problem):
         problems.append({"where": where, "kind": "unsupported", "problem": problem})
@@ -124,7 +145,8 @@ def _claim_problems(where: str, text: str, evidence: str, corpus: str, keywords:
     if extra:
         add(f"number not in the source: {', '.join(sorted(extra))}")
     unknown = {w for w in _proper_terms(text) if not _known(w, corpus)}
-    unknown |= {k for k in keywords if _has(k, text) and not _known(k, corpus)}
+    unknown |= {k for k in keywords if any(_has(f, text) for f in _forms(k))
+                and not any(_known(f, corpus) for f in _forms(k))}
     if unknown:
         add(f"not anywhere in the real CV: {', '.join(sorted(unknown))}")
     raised = [w for w in INFLATED if _has(w, text) and not _has(w, evidence)]
@@ -212,10 +234,23 @@ def repair(draft: dict, master: dict, problems: list[dict]) -> dict:
             fixed["bullets"][entry["id"]] = base["bullets"].get(entry["id"], [])
     known = {p["id"] for p in master.get("projects", [])}
     fixed["projects"] = [p for p in fixed.get("projects") or [] if p in known]
-    allowed = {_norm(s) for s in _strings(master.get("skills") or {})}
-    fixed["skills"] = [{"group": g.get("group", "Skills"), "items": items} for g in fixed.get("skills") or []
-                       if (items := [i for i in g.get("items") or [] if _norm(i) in allowed])] or base["skills"]
+    skills = []
+    for group in fixed.get("skills") or []:
+        items = list(dict.fromkeys(s for i in group.get("items") or [] if (s := _real_skill(i, master))))
+        if items:
+            skills.append({"group": group.get("group", "Skills"), "items": items})
+    fixed["skills"] = skills or base["skills"]
     return fixed
+
+
+def _real_skill(item: str, master: dict) -> str:
+    """The master CV's own spelling of a skill, also when the AI reworded it. Empty if the user lacks it."""
+    def core(text):
+        return _norm(_shorten(text.split("(")[0], " ".join(LONG_FORMS.values()))).strip(" s")
+
+    skills = _strings(master.get("skills") or {})
+    exact = [s for s in skills if _norm(s) == _norm(item)]
+    return next(iter(exact or [s for s in skills if core(item) and core(item) in [core(s), *map(core, s.split("/"))]]), "")
 
 
 def base_draft(master: dict, profile_id: str | None = None) -> dict:
@@ -247,11 +282,12 @@ def keyword_report(draft: dict, master: dict, posting: str) -> dict:
     text, corpus = draft_text(draft, master), " \n ".join(_strings(master))
     report = {"covered": [], "add": [], "gaps": [], "not_in_posting": []}
     for keyword in dict.fromkeys(str(k).strip() for k in draft.get("keywords") or [] if str(k).strip()):
-        if not _has(keyword, posting):
+        forms = _forms(keyword)
+        if not any(_has(f, posting) for f in forms):
             report["not_in_posting"].append(keyword)
-        elif _has(keyword, text):
+        elif any(_has(f, text) for f in forms):
             report["covered"].append(keyword)
-        elif _known(keyword, corpus):
+        elif any(_known(f, corpus) for f in forms):
             report["add"].append(keyword)
         else:
             report["gaps"].append(keyword)

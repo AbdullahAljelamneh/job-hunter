@@ -12,7 +12,7 @@ How to do it:
 4. Each bullet: starts with a past-tense verb, says what was built and with what result, 40 words or fewer. Keep the real numbers.
 5. Summary: 2 or 3 sentences aimed at this role. State the real current job and degree. No buzzwords ("passionate", "results-driven").
 6. Headline: a role the person's work supports, then 2 or 3 matching strengths. Never add "Senior" or "Lead".
-7. Skills: only items spelled exactly as in the facts. Reorder groups and items to put matches first, and drop irrelevant ones.
+7. Skills: only items copied exactly from the facts, including any brackets, even if you are asked to reword them. Reorder groups and items to put matches first, and drop irrelevant ones.
 8. Keep the whole CV to one page (under 550 words).
 
 Reply with JSON only, in the shape of `starting_draft`:
