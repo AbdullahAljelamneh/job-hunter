@@ -103,9 +103,10 @@ def tailor_cv(job: dict, profile_id: str, config: dict | None = None, post=None,
     draft = _shape(_ask("tailor.md", task, config, post, usage))
     problems = cv_builder.guard(draft, master)
     review = _review(facts, draft, posting, config, post, usage)
-    for _ in range(MAX_FIX_ROUNDS):
-        if not problems and not review["issues"]:
-            break
+    for round_number in range(MAX_FIX_ROUNDS):
+        doubts = problems or [i for i in review["issues"] if i["kind"] not in {"weak", "ats"}]
+        if not doubts and (round_number or not review["issues"]):
+            break  # wording gets one round of polish; only a doubt about the truth earns a second
         wanted = draft["keywords"]
         draft = _shape(_ask("tailor.md", {**task, "your_draft": draft, "problems": problems + review["issues"]},
                             config, post, usage))

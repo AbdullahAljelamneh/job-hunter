@@ -482,19 +482,25 @@ def save_cv(draft: dict, master: dict, posting: str, job: dict, review: dict,
         ats.append(f"{pages} pages instead of one")
     keywords = keyword_report(draft, master, posting)
     issues = review.get("issues") or []
-    ready = not ats and not issues and review.get("verdict") == "pass"
+    # Only a doubt about the truth or a layout problem holds a CV back. Wording ideas never run out, so they
+    # are listed as suggestions.
+    doubts = [i for i in issues if i.get("kind") not in {"weak", "ats"}]
+    ideas = [i for i in issues if i not in doubts]
+    reviewed = not doubts and (review.get("verdict") == "pass" or bool(ideas))
+    ready = not ats and reviewed
     status = "Ready to send" if ready else "Read it before sending"
     notes = [f"# {job.get('title', '')} at {job.get('company', '')}", "", job.get("url") or "", "",
              f"**{status}**", "",
              f"- Fact check: every bullet traces to your real CV",
              f"- ATS check: {'passed' if not ats else '; '.join(ats)}",
-             f"- Reviewer: {'approved' if review.get('verdict') == 'pass' and not issues else 'has open points, below'}",
+             f"- Reviewer: {'approved' if reviewed else 'not approved, see below'}",
              f"- Posting's keywords your CV shows: {', '.join(keywords['covered']) or 'none'}",
              f"- Asked for, but not in your CV (left out, not invented): {', '.join(keywords['gaps']) or 'none'}"]
     if keywords["add"]:
         notes.append(f"- You have these but this version leaves them out: {', '.join(keywords['add'])}")
-    if issues:
-        notes += ["", "## Open points"] + [f"- {i.get('where', '')}: {i.get('problem', '')}" for i in issues]
+    for heading, items in (("Check these before sending", doubts), ("Optional improvements", ideas)):
+        if items:
+            notes += ["", f"## {heading}"] + [f"- {i.get('where', '')}: {i.get('problem', '')}" for i in items]
     (folder / "notes.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
     return {"path": str(path), "pdf": str(pdf) if pdf else "", "pages": pages, "ready": ready, "status": status,
             "ats": ats, "keywords": keywords, "issues": issues}

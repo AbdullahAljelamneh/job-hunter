@@ -77,8 +77,8 @@ def _fill_descriptions(store: Store, profile: SearchProfile, limit: int) -> tupl
 
 def _context_version(profile: SearchProfile, feedback: list[dict], model_name: str) -> str:
     """Changes whenever the profile, the ratings or the AI model change, so cached AI scores are redone."""
-    # The "v2" marks the prompt that knows the CV's degree and years and the stricter location rules.
-    basis = json.dumps(["v2", profile.degree, profile.years_experience,
+    # The "v3" marks the prompt that reads far enough into a posting to see its requirements.
+    basis = json.dumps(["v3", profile.degree, profile.years_experience,
                         profile.target_roles, profile.skills, profile.industries, model_name,
                         [(f["dedupe_key"], f["label"], f["reason"]) for f in feedback]], sort_keys=True)
     return hashlib.sha1(basis.encode("utf-8")).hexdigest()[:16]

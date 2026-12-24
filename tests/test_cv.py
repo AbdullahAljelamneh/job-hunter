@@ -163,6 +163,15 @@ def test_agents():
         assert "Kubernetes" not in text and "alone" not in text and master["bases"]["ai_engineer"]["summary"] in text
         assert "Kubernetes" in json.dumps(json.loads(seen[2]["messages"][1]["content"])["problems"])
 
+        # Wording ideas get one round, then become suggestions; the CV is still ready.
+        idea = {"verdict": "fix", "issues": [{"where": "summary", "kind": "weak", "problem": "could be shorter"}]}
+        post, seen = replies(base, idea, base, idea)
+        done = cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)
+        assert done["ready"] and len(seen) == 4 and "Optional improvements" in (Path(done["path"]).parent / "notes.md").read_text()
+        general = {"verdict": "fix", "issues": [{"where": "overall", "kind": "unsupported", "problem": "doubt"}]}
+        post, seen = replies(base, general, base, general, base, general)
+        assert not cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)["ready"] and len(seen) == 6
+
         # Junk replies never crash a search, and each job is tailored once.
         store = Store(Path(folder) / "t.sqlite3")
         post, _ = replies({"bullets": [], "skills": "x"}, PASS, {"bullets": {"acme": [{"source": 3}]}}, PASS)

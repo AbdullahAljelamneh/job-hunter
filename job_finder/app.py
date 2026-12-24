@@ -64,7 +64,7 @@ def _render_cv(key: str, profile_id: str) -> None:
     cols[0].download_button("Tailored CV (Word)", path.read_bytes(), file_name=path.name, key=f"cv-{key}",
                             use_container_width=True)
     gaps = cv.get("keywords", {}).get("gaps", [])
-    cols[1].caption(("✓ Reviewed, ready to send" if cv.get("ready") else "⚠️ Read it before sending, see notes.md")
+    cols[1].caption(("✓ Reviewed, ready to send, details in notes.md" if cv.get("ready") else "⚠️ Read it before sending, see notes.md")
                     + (f" · not in your CV: {', '.join(gaps[:5])}" if gaps else ""))
 
 

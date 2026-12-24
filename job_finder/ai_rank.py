@@ -25,6 +25,7 @@ DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 DEFAULT_CLAUDE_MODEL = "sonnet"
 CLAUDE_TIMEOUT = 300
 DEFAULT_TOP_N = 20
+DESCRIPTION_CHARS = 3000  # far enough to reach the requirements, where the years of experience are
 DEFAULT_TAILOR_TOP = 3  # best matches per search that get a tailored CV
 
 
@@ -186,7 +187,7 @@ def build_messages(profile: SearchProfile, jobs: list[dict], feedback: list[dict
     )
     job_lines = []
     for index, row in enumerate(jobs):
-        description = re.sub(r"\s+", " ", row.get("description") or "")[:700]
+        description = re.sub(r"\s+", " ", row.get("description") or "")[:DESCRIPTION_CHARS]
         job_lines.append(
             f"[{index}] {row.get('title', '')} | {row.get('company', '')} | {row.get('location', '') or 'location not listed'}"
             f" | {row.get('salary', '') or ''}\n{description}"
