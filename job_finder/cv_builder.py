@@ -466,6 +466,13 @@ def _file_part(text: str, limit: int = 60) -> str:
     return re.sub(r"\s+", " ", re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", text)).strip(" .")[:limit].strip(" .") or "job"
 
 
+def cv_file_name(name: str, job: dict) -> str:
+    """Person, company and role, so a downloaded CV shows which job it is for."""
+    role = re.split(r"[(\[|,:–—]| - ", job.get("title") or "")[0]
+    parts = [_file_part(name), "CV", _file_part(job.get("company") or "", 30), _file_part(role, 40) if role.strip() else ""]
+    return re.sub(r"[\s_]+", "_", "_".join(p for p in parts if p)).strip("_.") + ".docx"
+
+
 def save_cv(draft: dict, master: dict, posting: str, job: dict, review: dict,
             out_dir: str | Path = OUTPUT_DIR) -> dict:
     """Write the Word file and notes.md. `review` is the reviewer's {"verdict", "issues"}."""
@@ -474,7 +481,7 @@ def save_cv(draft: dict, master: dict, posting: str, job: dict, review: dict,
         raise CVError("The draft still has problems: " + "; ".join(f"{p['where']}: {p['problem']}" for p in left))
     folder = Path(out_dir) / _file_part(f"{date.today().isoformat()} {_file_part(job.get('company', ''), 40)} - "
                                         f"{job.get('title', '')}", 110)
-    path = folder / f"{_file_part(master['name']).replace(' ', '_')}_CV.docx"
+    path = folder / cv_file_name(master["name"], job)
     write_docx(draft, master, path)
     ats = ats_check(path, draft, master)
     pdf, pages = write_pdf(path)

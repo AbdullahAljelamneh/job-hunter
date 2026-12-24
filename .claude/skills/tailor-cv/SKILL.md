@@ -13,7 +13,7 @@ In this repository the script is `job_finder/cv_builder.py`, `tailor.md` and `re
 2. **Tailor.** Run `python job_finder/cv_builder.py show --master <master> --profile <ai_engineer or medical_imaging_ml>`. Start an agent with the rules in `tailor.md`, that output and the posting. Save its JSON as `draft.json`.
 3. **Check.** Run `... check --master <master> --draft draft.json --job posting.txt`. Send any `problems`, and any keyword under `add` that matters, back to the tailor. Repeat until there are none.
 4. **Review.** Start a second, separate agent with the rules in `reviewer.md`, the `show` output, the draft and the posting. Save its JSON as `review.json`. If it says `fix`, send the issues to the tailor, then check and review again. Stop after two review rounds. `unsupported` points hold the CV back; `weak` and `ats` wording points that are left become suggestions in the notes.
-5. **Build.** Run `... build --master <master> --draft draft.json --job posting.txt --review review.json --company <c> --title <t> --url <u> --out <folder>`. It writes the .docx, `notes.md` and, where LibreOffice is installed, a PDF.
+5. **Build.** Run `... build --master <master> --draft draft.json --job posting.txt --review review.json --company <c> --title <t> --url <u> --out <folder>`. It writes the .docx, named after the person, company and role, `notes.md` and, where LibreOffice is installed, a PDF.
 6. **Report** next to the job: the file, whether it is ready or needs a read, and the gaps the posting asks for that the CV does not have.
 
 Never edit the master CV to make a draft pass. Only the user adds facts to it.

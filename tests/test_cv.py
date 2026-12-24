@@ -149,6 +149,7 @@ def test_agents():
         post, seen = replies(base, PASS)
         done = cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)
         assert done["ready"] and Path(done["path"]).exists() and done["cost"] == 0.002, done
+        assert Path(done["path"]).name == "Sam_Example_CV_A_B_Co_ML_Engineer.docx", done["path"]
         sent = json.dumps(seen)
         assert "sam@example.com" not in sent and "Sam Example" not in sent, "contact details must stay local"
 
