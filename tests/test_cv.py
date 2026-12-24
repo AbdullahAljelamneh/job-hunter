@@ -2,6 +2,8 @@
 
 import copy
 import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -9,14 +11,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from job_finder import cv_agents, cv_builder as cv  # noqa: E402
+from job_finder import ai_rank, cv_agents, cv_builder as cv  # noqa: E402
 from job_finder.storage import Store  # noqa: E402
 
 MASTER = ROOT / "master_cv.example.json"
 master = cv.load_master(MASTER)
 base = cv.base_draft(master, "ai_engineer")
 POSTING = ("We need an ML Engineer for image classification with PyTorch, FastAPI and Kubernetes. " * 8).strip()
-CONFIG = {"api_key": "test", "enabled": True, "tailor_top": 1, "model": "m"}
+CONFIG = {"provider": "openrouter", "api_key": "test", "enabled": True, "tailor_top": 1, "model": "m"}
 
 
 def changed(**parts):
@@ -71,10 +73,47 @@ def test_long_forms_and_reworded_skills():
     draft = {**cv.base_draft(m, "ai_engineer"), "keywords": [long, "Large Language Models (LLMs)", "LangChain"]}
     report = cv.keyword_report(draft, m, "Experience with Retrieval-Augmented Generation, LLMs and LangChain.")
     assert report["covered"] == [long] and report["gaps"] == ["Large Language Models (LLMs)", "LangChain"], report
+    m["skills"]["LLMs"].append("ChromaDB")
+    report = cv.keyword_report({**draft, "keywords": ["vector databases", "embeddings"]}, m, "vector databases, embeddings")
+    assert report["add"] == ["vector databases"] and report["gaps"] == ["embeddings"], report
     draft["summary"] = "ML engineer at Acme building Retrieval-Augmented Generation (RAG) chatbots."
     assert cv.guard(draft, m) == [], cv.guard(draft, m)
     draft["summary"] = "ML engineer at Acme building Large Language Models."
     assert cv.guard(draft, m), "a long form the facts do not cover is still a new claim"
+
+
+def test_claude_plan():
+    """The app calls Claude Code with no tools, on the plan rather than an API key. Uses a stand-in program."""
+    seen = {}
+
+    def run(command, **kwargs):
+        seen.update(command=command, rules=Path(command[command.index("--system-prompt-file") + 1]).read_text(), **kwargs)
+        return subprocess.CompletedProcess(command, 0, json.dumps(seen["reply"]), "")
+
+    real, find = ai_rank.subprocess.run, ai_rank.find_claude
+    ai_rank.subprocess.run, ai_rank.find_claude = run, lambda: "claude"
+    os.environ["ANTHROPIC_API_KEY"] = "would-be-billed"
+    try:
+        config = {"provider": "claude", "enabled": True}
+        assert ai_rank.is_ready(config) and ai_rank.sender(config) is ai_rank._claude_post
+        payload = {"model": ai_rank.active_model(config), "messages": [{"role": "system", "content": "rules"},
+                                                                       {"role": "user", "content": "posting"}]}
+        seen["reply"] = {"is_error": False, "result": "{}"}
+        assert ai_rank._claude_post(payload)["choices"][0]["message"]["content"] == "{}"
+        command = seen["command"]
+        assert command[command.index("--tools") + 1] == "" and command[command.index("--model") + 1] == "sonnet"
+        assert seen["input"] == "posting" and seen["rules"] == "rules" and "ANTHROPIC_API_KEY" not in seen["env"]
+        seen["reply"] = {"is_error": True, "result": "Not logged in"}
+        try:
+            ai_rank._claude_post(payload)
+            raise AssertionError("a failed sign-in must be reported")
+        except ai_rank.AIRankError as exc:
+            assert "Not logged in" in str(exc)
+        ai_rank.find_claude = lambda: ""
+        assert not ai_rank.is_ready({**config, "api_key": "k"}), "never fall back to the paid key silently"
+    finally:
+        ai_rank.subprocess.run, ai_rank.find_claude = real, find
+        del os.environ["ANTHROPIC_API_KEY"]
 
 
 def test_word_file():
@@ -141,6 +180,7 @@ if __name__ == "__main__":
     test_guard()
     test_repair_and_keywords()
     test_long_forms_and_reworded_skills()
+    test_claude_plan()
     test_word_file()
     test_agents()
     print("CV tailor tests passed")

@@ -1,4 +1,4 @@
-"""Tailor the CV to a job and have a second AI agent review it, through OpenRouter.
+"""Tailor the CV to a job and have a second AI agent review it, using the AI model set up in ai_rank.
 
 The tailor drafts, code checks every claim against the master CV (cv_builder.guard), and the reviewer reads
 the draft with fresh eyes. Problems go back to the tailor, at most twice. Anything still unsupported after that is
@@ -41,16 +41,16 @@ def _ask(rules_file: str, payload: dict, config: dict, post, usage: list) -> dic
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     for attempt in (0, 1):
         try:
-            reply = post({"model": config.get("model") or ai_rank.DEFAULT_MODEL, "messages": messages,
-                          "max_tokens": 6000, "response_format": {"type": "json_object"},
-                          "usage": {"include": True}}, config["api_key"])
+            reply = post({"model": ai_rank.active_model(config), "messages": messages,
+                          "max_tokens": 12000, "response_format": {"type": "json_object"},
+                          "usage": {"include": True}}, config.get("api_key", ""))
         except ai_rank.AIRankError as exc:
             raise CVAgentError(str(exc)) from exc
         usage.append(float((reply.get("usage") or {}).get("cost") or 0))
         try:
             return _read_json(reply["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as exc:
-            raise CVAgentError(f"unexpected OpenRouter reply: {str(reply)[:160]}") from exc
+            raise CVAgentError(f"unexpected AI reply: {str(reply)[:160]}") from exc
         except CVAgentError:
             if attempt:
                 raise
@@ -88,7 +88,8 @@ def _review(facts, draft, posting, config, post, usage) -> dict:
 def tailor_cv(job: dict, profile_id: str, config: dict | None = None, post=None,
               master_path: str | Path = cv_builder.MASTER_PATH, out_dir: str | Path = cv_builder.OUTPUT_DIR) -> dict:
     """Tailor, check, review and save one CV. Returns save_cv's result plus the cost in dollars."""
-    config, post = config or ai_rank.load_config(), post or ai_rank._post
+    config = config or ai_rank.load_config()
+    post = post or ai_rank.sender(config)
     master = cv_builder.load_master(master_path)
     posting = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", job.get("description") or "")).strip()[:MAX_POSTING_CHARS]
     if len(posting) < MIN_POSTING_CHARS:
@@ -105,8 +106,10 @@ def tailor_cv(job: dict, profile_id: str, config: dict | None = None, post=None,
     for _ in range(MAX_FIX_ROUNDS):
         if not problems and not review["issues"]:
             break
+        wanted = draft["keywords"]
         draft = _shape(_ask("tailor.md", {**task, "your_draft": draft, "problems": problems + review["issues"]},
                             config, post, usage))
+        draft["keywords"] = list(dict.fromkeys(wanted + draft["keywords"]))  # never lose a gap found earlier
         draft, problems = cv_builder.repair(draft, master, cv_builder.guard(draft, master)), []
         review = _review(facts, draft, posting, config, post, usage)
     untrue = [i for i in review["issues"] if i["kind"] == "unsupported"]
@@ -140,7 +143,7 @@ def tailor_top(store, jobs: list[dict], profile_id: str, progress=None, config: 
     if not todo:
         return []
     if progress:
-        progress(f"Tailoring your CV for {len(todo)} job(s)")
+        progress(f"Tailoring your CV for {len(todo)} job(s). This can take a few minutes.")
 
     def one(job):
         try:

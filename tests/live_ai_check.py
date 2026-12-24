@@ -8,7 +8,7 @@ from job_finder.search import run_search
 from job_finder.storage import Store
 
 cfg = ai_rank.load_config()
-print("AI ready:", ai_rank.is_ready(cfg), "| model:", cfg["model"], "| key set:", bool(cfg["api_key"]))
+print("AI ready:", ai_rank.is_ready(cfg), "| provider:", cfg["provider"], "| model:", ai_rank.active_model(cfg))
 store = Store()
 for pid in load_profiles():
     d = profile_defaults(pid)

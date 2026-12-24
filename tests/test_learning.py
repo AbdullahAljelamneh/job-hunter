@@ -10,6 +10,7 @@ work = tempfile.mkdtemp()
 os.chdir(work)  # ai_rank reads data/openrouter.json relative to the working folder
 
 from job_finder import ai_rank, search as SR
+ai_rank.find_claude = lambda: ""  # never call a real AI from a test
 from job_finder.learning import adjust, learn
 from job_finder.models import Job, SearchProfile
 from job_finder.storage import Store
@@ -52,7 +53,7 @@ assert any("Learned from your ratings" in n for n in notes), notes
 assert not any(s["source"] == "AI re-rank" for s in summary["sources"]), "AI must stay off without a key"
 
 # AI re-rank with a fake OpenRouter: flips the order, caches, and survives errors
-ai_rank.save_config(api_key="test-key", model="test/model", top_n=10)
+ai_rank.save_config(provider="openrouter", api_key="test-key", model="test/model", top_n=10)
 assert ai_rank.is_ready()
 calls = []
 

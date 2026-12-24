@@ -382,34 +382,41 @@ def render_learning(profile: SearchProfile) -> None:
 
 def render_ai_settings() -> None:
     config = ai_rank.load_config()
-    from_env = bool(__import__("os").getenv("OPENROUTER_API_KEY"))
-    st.write("When a key is set, each search sends only the top jobs, your profile and your recent ratings to a small "
-             "AI model, which scores how well each one fits you. The final score is 40% rules and learning, 60% AI. "
-             "Scores are cached, so a repeat search costs nothing until your ratings or profile change. "
-             "Without a key, everything else keeps working.")
+    st.write("AI scores the top jobs of each search and tailors your CV for the best ones. The final score is 40% rules "
+             "and learning, 60% AI. Scores are cached until your ratings or profile change. Without AI, everything "
+             "else keeps working.")
     if ai_rank.is_ready(config):
-        st.success(f"AI re-rank is on · model {config['model']} · top {config['top_n']} jobs per search")
+        source = "your Claude plan" if ai_rank.uses_claude(config) else "OpenRouter"
+        st.success(f"AI is on · {ai_rank.active_model(config)} through {source}")
+    elif ai_rank.uses_claude(config) and not ai_rank.find_claude():
+        st.info("AI is off: Claude Code is not installed on this computer. Install it from claude.com/claude-code, "
+                "run `claude` once and sign in.")
     else:
-        st.info("AI re-rank is off. Add an OpenRouter API key below to turn it on.")
+        st.info("AI is off.")
     with st.form("ai-settings"):
-        key = st.text_input("OpenRouter API key", type="password",
-                            placeholder="Set from environment variable" if from_env else "sk-or-...",
-                            help="Saved only on this computer in data/openrouter.json (git-ignored). "
-                                 "Leave empty to keep the current key.")
-        model_name = st.text_input("Model", value=config.get("model", ai_rank.DEFAULT_MODEL),
-                                   help="Any OpenRouter model id. The default is small and cheap.")
+        providers = {"claude": "My Claude plan (Claude Code, no extra bill)", "openrouter": "OpenRouter (API key, paid per use)"}
+        provider = st.radio("AI model from", list(providers), format_func=providers.get,
+                            index=0 if ai_rank.uses_claude(config) else 1)
+        models = list(dict.fromkeys(["sonnet", "opus", "haiku", config.get("claude_model") or ai_rank.DEFAULT_CLAUDE_MODEL]))
+        claude_model = st.selectbox("Claude model", models, index=models.index(config.get("claude_model") or "sonnet"),
+                                    help="Used with your Claude plan. Each search counts toward the plan's usage limits.")
         top_n = st.slider("Jobs sent to the AI per search", 5, 40, int(config.get("top_n", ai_rank.DEFAULT_TOP_N)), 5)
         tailor_top = st.slider("Matches that get a tailored CV per search", 0, 5,
                                int(config.get("tailor_top", ai_rank.DEFAULT_TAILOR_TOP)),
                                help="Needs data/cv/master.json. Your CV, without name and contact details, is sent to "
                                     "the model. Files are saved in tailored_cvs. 0 turns it off.")
-        enabled = st.checkbox("Use AI re-rank", value=bool(config.get("enabled", True)))
+        enabled = st.checkbox("Use AI", value=bool(config.get("enabled", True)))
+        with st.expander("OpenRouter only"):
+            key = st.text_input("OpenRouter API key", type="password", placeholder="sk-or-...",
+                                help="Saved only on this computer in data/openrouter.json (git-ignored). "
+                                     "Leave empty to keep the current key.")
+            model_name = st.text_input("OpenRouter model", value=config.get("model", ai_rank.DEFAULT_MODEL))
         cols = st.columns(2)
         save = cols[0].form_submit_button("Save AI settings", use_container_width=True)
-        remove = cols[1].form_submit_button("Remove saved key", use_container_width=True)
+        remove = cols[1].form_submit_button("Remove saved OpenRouter key", use_container_width=True)
     if save:
         ai_rank.save_config(api_key=key if key.strip() else None, model=model_name, top_n=top_n, enabled=enabled,
-                            tailor_top=tailor_top)
+                            tailor_top=tailor_top, provider=provider, claude_model=claude_model)
         st.success("Saved. The next search will use these settings.")
         st.rerun()
     if remove:
@@ -439,7 +446,7 @@ def render_settings(profile: SearchProfile) -> None:
     runs = store.list_runs(limit=1)
     last_sources = json.loads(runs[0]["source_status_json"] or "[]") if runs else []
     learning, ai, sources, boards, history = st.tabs(
-        ["Learning", "AI re-rank", "Sources", "Company boards", "History"]
+        ["Learning", "AI", "Sources", "Company boards", "History"]
     )
     with learning:
         render_learning(profile)

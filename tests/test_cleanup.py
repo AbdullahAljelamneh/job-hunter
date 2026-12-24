@@ -62,6 +62,7 @@ assert learn(store.list_feedback("other-profile"))["ratings"] == 1
 add("Day70", 70)
 SR.GULF_COMPANY_BOARDS, SR.COMPANY_BOARDS = [], []
 SR.PUBLIC_FEEDS = [("Feed", lambda: [make("Day70", 70), make("New", 1)], 60)]
+SR.ai_rank.find_claude = lambda: ""  # never call a real AI from a test
 summary = SR.run_search(store, SearchProfile("p", "P", target_roles=["Machine Learning Engineer"], skills=["PyTorch"]),
                         description_lookups=0)
 assert "Day70" not in companies() and {"New", "Saved", "Rated"} <= companies()

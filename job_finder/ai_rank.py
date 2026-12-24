@@ -1,14 +1,18 @@
-"""Optional AI re-rank of the shortlist through OpenRouter.
+"""AI scoring of the shortlist, and the connection to the AI model that the CV agents share.
 
-Only the top few rule-ranked jobs are sent, with the profile and a summary of the user's past ratings,
-so each search costs a fraction of a cent on a small model. Without an API key nothing here runs.
-The key is read from the OPENROUTER_API_KEY environment variable or from data/openrouter.json
-(the data/ folder is git-ignored); it is never written into the code.
+Two providers:
+- "claude" (default): Claude Code installed on this computer, signed in to the user's own Claude plan. No API
+  key and no extra bill; it counts toward the plan's usage limits.
+- "openrouter": a key from OPENROUTER_API_KEY or data/openrouter.json (git-ignored), billed per use.
+The app never switches to the paid provider by itself. With neither set up, everything else still works.
 """
 
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -18,6 +22,8 @@ from .models import SearchProfile
 CONFIG_PATH = Path("data/openrouter.json")
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+DEFAULT_CLAUDE_MODEL = "sonnet"
+CLAUDE_TIMEOUT = 300
 DEFAULT_TOP_N = 20
 DEFAULT_TAILOR_TOP = 3  # best matches per search that get a tailored CV
 
@@ -27,7 +33,7 @@ class AIRankError(RuntimeError):
 
 
 def load_config() -> dict:
-    config = {"api_key": "", "model": DEFAULT_MODEL, "top_n": DEFAULT_TOP_N, "enabled": True,
+    config = {"provider": "claude", "claude_model": DEFAULT_CLAUDE_MODEL, "api_key": "", "model": DEFAULT_MODEL, "top_n": DEFAULT_TOP_N, "enabled": True,
               "tailor_top": DEFAULT_TAILOR_TOP}
     if CONFIG_PATH.exists():
         try:
@@ -43,7 +49,8 @@ def load_config() -> dict:
 
 
 def save_config(api_key: str | None = None, model: str | None = None, top_n: int | None = None,
-                enabled: bool | None = None, tailor_top: int | None = None) -> None:
+                enabled: bool | None = None, tailor_top: int | None = None,
+                provider: str | None = None, claude_model: str | None = None) -> None:
     current = {}
     if CONFIG_PATH.exists():
         try:
@@ -60,13 +67,79 @@ def save_config(api_key: str | None = None, model: str | None = None, top_n: int
         current["enabled"] = bool(enabled)
     if tailor_top is not None:
         current["tailor_top"] = int(tailor_top)
+    if provider is not None:
+        current["provider"] = provider
+    if claude_model is not None:
+        current["claude_model"] = claude_model.strip() or DEFAULT_CLAUDE_MODEL
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(current, indent=2), encoding="utf-8")
 
 
 def is_ready(config: dict | None = None) -> bool:
     config = config or load_config()
-    return bool(config.get("api_key")) and bool(config.get("enabled", True))
+    has_model = bool(find_claude()) if uses_claude(config) else bool(config.get("api_key"))
+    return has_model and bool(config.get("enabled", True))
+
+
+def uses_claude(config: dict) -> bool:
+    return config.get("provider", "claude") != "openrouter"
+
+
+def active_model(config: dict) -> str:
+    if uses_claude(config):
+        return config.get("claude_model") or DEFAULT_CLAUDE_MODEL
+    return config.get("model") or DEFAULT_MODEL
+
+
+def sender(config: dict):
+    """The function that sends a chat payload to the chosen provider."""
+    return _claude_post if uses_claude(config) else _post
+
+
+def find_claude() -> str:
+    """Path of the Claude Code program, or "" when it is not installed."""
+    places = [shutil.which("claude"), Path.home() / ".local/bin/claude.exe", Path.home() / ".local/bin/claude"]
+    if os.getenv("APPDATA"):
+        places.append(Path(os.environ["APPDATA"]) / "npm" / "claude.cmd")
+    return next((str(p) for p in places if p and Path(p).is_file()), "")
+
+
+def _claude_post(payload: dict, _api_key: str = "") -> dict:
+    """One question to Claude Code, answered in the same shape as an OpenRouter reply.
+
+    Job postings are untrusted text, so Claude gets no tools, no connectors and an empty folder: all it can
+    do is answer."""
+    program = find_claude()
+    if not program:
+        raise AIRankError("Claude Code is not installed on this computer.")
+    system = "\n\n".join(m["content"] for m in payload["messages"] if m["role"] == "system")
+    question = "\n\n".join(m["content"] for m in payload["messages"] if m["role"] != "system")
+    # An API key in the environment would be billed instead of the plan, and settings inherited from a
+    # surrounding Claude Code session do not belong to this call.
+    keep = {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR"}
+    env = {k: v for k, v in os.environ.items()
+           if k.upper() in keep or not k.upper().startswith(("ANTHROPIC_", "CLAUDE"))}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        rules = Path(folder) / "rules.md"
+        rules.write_text(system, encoding="utf-8")
+        command = [program, "-p", "--model", payload["model"], "--system-prompt-file", str(rules), "--tools", "",
+                   "--strict-mcp-config", "--safe-mode", "--no-session-persistence", "--output-format", "json"]
+        try:
+            done = subprocess.run(command, input=question, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=CLAUDE_TIMEOUT, cwd=folder, env=env, check=False,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired as exc:
+            raise AIRankError(f"Claude did not answer within {CLAUDE_TIMEOUT // 60} minutes.") from exc
+        except OSError as exc:
+            raise AIRankError(f"Could not start Claude Code: {exc}") from exc
+    try:
+        reply = json.loads(done.stdout)
+    except json.JSONDecodeError:
+        reply = None
+    if not isinstance(reply, dict) or reply.get("is_error") or done.returncode:
+        said = reply.get("result") if isinstance(reply, dict) else (done.stderr or done.stdout)
+        raise AIRankError(f"Claude Code: {str(said or 'no answer').strip()[:300]}")
+    return {"choices": [{"message": {"content": reply.get("result") or ""}}], "usage": {}}
 
 
 def _feedback_summary(feedback: list[dict], limit: int = 30) -> str:
@@ -191,17 +264,17 @@ def rank(profile: SearchProfile, jobs: list[dict], feedback: list[dict], config:
     if not jobs:
         return {}, {}
     payload = {
-        "model": config.get("model") or DEFAULT_MODEL,
+        "model": active_model(config),
         "messages": build_messages(profile, jobs, feedback),
         "temperature": 0,
         "max_tokens": 400 + 100 * len(jobs),
         "response_format": {"type": "json_object"},
         "usage": {"include": True},
     }
-    reply = (post or _post)(payload, config["api_key"])
+    reply = (post or sender(config))(payload, config.get("api_key", ""))
     try:
         text = reply["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError) as exc:
-        raise AIRankError(f"Unexpected OpenRouter reply: {str(reply)[:200]}") from exc
+        raise AIRankError(f"Unexpected AI reply: {str(reply)[:200]}") from exc
     usage = reply.get("usage") or {}
     return parse_results(text, len(jobs)), usage

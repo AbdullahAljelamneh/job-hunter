@@ -91,7 +91,7 @@ def _ai_rerank(store: Store, profile: SearchProfile, scored: list[dict], feedbac
         return None
     rank = rank or ai_rank.rank
     top = scored[: max(1, int(config.get("top_n") or ai_rank.DEFAULT_TOP_N))]
-    version = _context_version(profile, feedback, config.get("model", ""))
+    version = _context_version(profile, feedback, ai_rank.active_model(config))
     cached = store.get_ai_scores([item["key"] for item in top], profile.profile_id, version)
     missing = [item for item in top if item["key"] not in cached]
     cost_note = "all from cache, no cost"
@@ -106,7 +106,7 @@ def _ai_rerank(store: Store, profile: SearchProfile, scored: list[dict], feedbac
             store.set_ai_score(key, profile.profile_id, version, fit, why)
             cached[key] = (fit, why)
         cost = usage.get("cost")
-        cost_note = f"{len(results)} scored by {config.get('model')}" + (f", cost ${float(cost):.4f}" if cost else "")
+        cost_note = f"{len(results)} scored by {ai_rank.active_model(config)}" + (f", cost ${float(cost):.4f}" if cost else "")
     for item in top:
         if item["key"] not in cached:
             continue

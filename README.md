@@ -11,7 +11,7 @@ A local-first job search assistant for AI and ML roles. It gathers listings from
 - **Many sources, one list.** 16 job feeds and boards, plus a starter list of more than 500 company career boards. Duplicate listings are merged.
 - **Explained scores.** Each match shows which titles, skills and location rules produced its score.
 - **Learns from feedback.** Every rating, and any note you add, moves similar jobs up or down by up to 25 points. This runs locally and needs no AI service.
-- **Optional AI re-rank.** With an [OpenRouter](https://openrouter.ai/) key, a small LLM re-scores the shortlist and gives a short reason. Results are cached, so an unchanged search is not billed twice.
+- **Optional AI re-rank.** Claude re-scores the shortlist and gives a short reason, through [Claude Code](https://claude.com/claude-code) and your own Claude plan, with no API key. [OpenRouter](https://openrouter.ai/) works too. Results are cached, so an unchanged search is not scored twice.
 - **Tailors your CV.** For the top matches, one AI agent rewrites your CV for the posting and a second one reviews it. Code checks every claim against your real CV, so nothing is invented, and saves an ATS-safe Word file.
 - **Cleans up after itself.** Each search first deletes listings older than 60 days. Jobs you saved or rated are kept.
 - **Realistic filtering.** Drops stale posts, roles that are too senior, and remote jobs limited to countries you can't work from.
@@ -27,7 +27,7 @@ flowchart TD
     B[Company<br>career boards] --> C
     C --> D[Rule score<br>role, skills, location]
     D --> E[Learned adjustment<br>from your ratings]
-    E --> F{API key set?}
+    E --> F{AI set up?}
     F -- yes --> G[LLM re-rank<br>of the top 20]
     F -- no --> H[Top 5 matches]
     G --> H
@@ -77,9 +77,9 @@ python -m streamlit run job_finder/app.py
 
 Pick your profile and positions in the sidebar, then press **Find jobs**.
 
-**4. Turn on AI re-rank (optional)**
+**4. Turn on AI (optional)**
 
-Add an OpenRouter key under **Settings → AI re-rank**, or set the `OPENROUTER_API_KEY` environment variable. When it is on, your profile, recent ratings and the shortlisted jobs are sent to OpenRouter.
+Install [Claude Code](https://claude.com/claude-code), run `claude` once and sign in. The app finds it and uses Sonnet. Its use counts toward your Claude plan's limits. To pay per use instead, choose OpenRouter under **Settings → AI** and add a key, or set the `OPENROUTER_API_KEY` environment variable. When AI is on, your profile, recent ratings and the shortlisted jobs are sent to the model you chose.
 
 **5. Turn on CV tailoring (optional)**
 
@@ -88,7 +88,7 @@ mkdir data\cv
 copy master_cv.example.json data\cv\master.json
 ```
 
-Put every true fact from your CV in `data/cv/master.json`. With the AI step on, each search then writes a tailored CV for the top 3 matches to `tailored_cvs/`, with a `notes.md` that lists what the posting asks for and your CV lacks. Change the number, or set it to 0, under **Settings → AI re-rank**. Your CV text is sent to OpenRouter without your name and contact details. Both folders are git-ignored.
+Put every true fact from your CV in `data/cv/master.json`. With the AI step on, each search then writes a tailored CV for the top 3 matches to `tailored_cvs/`, with a `notes.md` that lists what the posting asks for and your CV lacks. Change the number, or set it to 0, under **Settings → AI**. Your CV text is sent to the model without your name and contact details. Both folders are git-ignored.
 
 The same workflow is available to Claude Code as the `tailor-cv` skill in `.claude/skills/`.
 
@@ -111,7 +111,7 @@ python tests\test_new_sources.py .
 python tests\test_ranking.py .
 ```
 
-`tests/live_check.py` calls the real sources, and `tests/live_ai_check.py` runs a real search that can use OpenRouter credit.
+`tests/live_check.py` calls the real sources, and `tests/live_ai_check.py` runs a real search that uses the AI you set up.
 
 ## Source terms
 

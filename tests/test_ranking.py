@@ -12,6 +12,7 @@ work = tempfile.mkdtemp()
 os.chdir(work)  # ai_rank reads data/openrouter.json relative to the working folder
 
 from job_finder import ai_rank, matching, search as SR
+ai_rank.find_claude = lambda: ""  # never call a real AI from a test
 from job_finder.matching import location_bucket, score_job, stale_reason
 from job_finder.models import Job, SearchProfile
 from job_finder.storage import Store
@@ -168,7 +169,7 @@ kept = SR._dedupe([item("a", "Acme Inc", "ML Engineer", 70), item("b", "acme inc
 assert [i["key"] for i in kept] == ["b", "c"], [i["key"] for i in kept]
 
 # --- 7. min_score is applied again after the AI blend -----------------------------------------------------------
-ai_rank.save_config(api_key="test-key", model="test/model", top_n=10)
+ai_rank.save_config(provider="openrouter", api_key="test-key", model="test/model", top_n=10)
 strong_profile = SearchProfile("p", "P", target_roles=["Machine Learning Engineer"], skills=["PyTorch", "DICOM"],
                                min_score=50)
 store = fresh_store("ai.db")

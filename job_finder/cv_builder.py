@@ -29,7 +29,11 @@ INFLATED = ("led", "leading", "lead", "managed", "headed", "spearheaded", "archi
             "senior", "principal", "production", "deployed", "at scale", "years", "extensive", "proven", "award",
             "certified", "master's", "phd")
 # Long forms that postings use for the short names in a CV. Listed one by one so nothing else slips through.
-LONG_FORMS = {"retrieval augmented generation": "RAG", "large language model": "LLM", "model context protocol": "MCP"}
+LONG_FORMS = {"retrieval augmented generation": "RAG", "large language model": "LLM", "model context protocol": "MCP",
+              "machine learning": "ML"}
+# What a tool is, for postings that ask for the kind of tool. True of the tool itself, whoever uses it.
+KINDS = {"vector database": ("ChromaDB", "Pinecone", "FAISS", "Weaviate", "Qdrant"),
+         "embeddings": ("sentence-transformers", "multilingual-e5")}
 HEADINGS = ("SUMMARY", "EXPERIENCE", "PROJECTS", "SKILLS", "EDUCATION", "ADDITIONAL EXPERIENCE")
 
 
@@ -120,6 +124,9 @@ def _proper_terms(text: str) -> list[str]:
 
 def _known(term: str, facts: str) -> bool:
     if _has(term, facts):
+        return True
+    if any(_has(kind, term) and len(term.split()) == len(kind.split()) and any(_has(t, facts) for t in tools)
+           for kind, tools in KINDS.items()):
         return True
     parts = [p for p in re.split(r"[\s\-/.]+", term) if p]
     return bool(parts) and all(_has(p, facts) or _same_word_family(p, facts) for p in parts)
