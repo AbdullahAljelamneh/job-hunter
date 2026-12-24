@@ -4,7 +4,7 @@ The sheet can live in two places: a main copy the agents write to, and a copy on
 `merge` brings both together, using the version from the last sync to tell who changed what.
 
     python job_finder/job_tracker.py add   --company C --title T --location L --url U [--date YYYY-MM-DD] [--cv FILE]
-    python job_finder/job_tracker.py set   --company C [--title T] [--status Applied] [--reply TEXT] [--cv FILE]
+    python job_finder/job_tracker.py set   --company C [--title T] [--status Applied] [--date YYYY-MM-DD] [--reply TEXT] [--cv FILE]
     python job_finder/job_tracker.py merge --pc PC_COPY.xlsx --base LAST_SYNC.xlsx
     python job_finder/job_tracker.py list
 """
@@ -25,7 +25,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 TRACKER_PATH = Path("CVs/Job_Tracker.xlsx")
-COLUMNS = {"Found": 12, "Company": 24, "Role": 38, "Location": 24, "Status": 12, "Reply": 44, "Link": 14, "CV": 46}
+COLUMNS = {"Found": 12, "Company": 24, "Role": 38, "Location": 24, "Status": 12, "Applied on": 12, "Reply": 44, "Link": 14, "CV": 46}
 STATUSES = {"Found": None, "Applied": "DDEBF7", "Interview": "FFF2CC", "Offer": "C6E0B4", "Rejected": "F8CBAD",
             "Closed": "E7E6E6"}
 
@@ -141,6 +141,8 @@ def update_job(rows: list[dict], company: str, title: str = "", **changes) -> di
     if len(matches) != 1:
         found = "; ".join(f"{r.get('Company')}: {r.get('Role')}" for r in matches) or "none"
         raise TrackerError(f"Need exactly one matching job, found {found}")
+    if status == "Applied" and not matches[0].get("Applied on"):
+        changes.setdefault("Applied on", date.today())
     matches[0].update({header: value for header, value in changes.items() if value})
     return matches[0]
 
@@ -190,7 +192,10 @@ def main(argv: list[str] | None = None) -> int:
                                  "Link": args.url, "CV": cv})
             result = {"added": new, "rows": len(rows)}
         elif args.command == "set":
-            result = update_job(rows, args.company, args.title, Status=args.status, Reply=args.reply, CV=cv)
+            changes = {"Status": args.status, "Reply": args.reply, "CV": cv}
+            if args.date:
+                changes["Applied on"] = date.fromisoformat(args.date)
+            result = update_job(rows, args.company, args.title, **changes)
         else:
             if not args.pc or not Path(args.pc).exists():
                 raise TrackerError("merge needs --pc, the copy from the PC")

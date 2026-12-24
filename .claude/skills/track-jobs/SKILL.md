@@ -19,6 +19,8 @@ Leave out `--cv` if no CV was made. Do not add jobs that were rejected or only m
 
 `python job_finder/job_tracker.py set --company <c> --title <t> --status <status> --reply "<short summary, with the date>"`
 
+When the user says "I applied to X", do this at once: set the status to Applied. The date goes in by itself; add `--date YYYY-MM-DD` if they applied on another day. If the job is not in the sheet yet, add it first. Do not ask them which jobs they applied to.
+
 Status is Found, Applied, Interview, Offer, Rejected or Closed. Every job starts as Found. Set Applied only when the user says they applied, or the company's own email confirms it received the application.
 
 ## When the main copy is not on the user's PC

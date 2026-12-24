@@ -96,7 +96,7 @@ The same workflow is available to Claude Code as the `tailor-cv` skill in `.clau
 
 ## Tracking applications
 
-`CVs/Job_Tracker.xlsx` has one row per job: when it was found, company, role, location, status, reply, link and CV. Change the status in Excel, or use the command:
+`CVs/Job_Tracker.xlsx` has one row per job: when it was found, company, role, location, status, date you applied, reply, link and CV. Change the status in Excel, or use the command:
 
 ```powershell
 python job_finder\job_tracker.py add --company "Acme" --title "ML Engineer" --location "Remote" --url "https://example.com/job"

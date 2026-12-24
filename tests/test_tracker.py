@@ -52,6 +52,10 @@ def test_update():
         raise AssertionError(f"should be refused: {bad}")
     t.update_job(rows, "acme", "AI", Status="Applied", Reply="")
     assert rows[0]["Status"] == "Applied" and "Status" not in rows[1]
+    assert rows[0]["Applied on"] == date.today()
+    t.update_job(rows, "acme", "AI", Status="Interview", Reply="Call on Monday")
+    t.update_job(rows, "acme", "ML", Status="Applied", **{"Applied on": date(2026, 1, 5)})
+    assert rows[1]["Applied on"] == date(2026, 1, 5), "a given date is kept"
 
 
 def test_merge():
