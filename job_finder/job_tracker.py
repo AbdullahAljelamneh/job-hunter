@@ -79,14 +79,14 @@ def save_rows(rows: list[dict], path: str | Path) -> None:
     sheet.title = "Jobs"
     sheet.append(headers)
     for cell in sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
+        cell.font = Font(name="Calibri", bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="305496")
         cell.alignment = Alignment(vertical="center")
     for number, row in enumerate(sorted(rows, key=_found, reverse=True), start=2):
         for column, header in enumerate(headers, start=1):
             value = row.get(header)
             cell = sheet.cell(number, column, value)
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
             if isinstance(value, str) and value.startswith("="):
                 cell.data_type = "s"  # text from a posting or an email must never run as a formula
             if isinstance(value, date):
@@ -96,7 +96,7 @@ def save_rows(rows: list[dict], path: str | Path) -> None:
             if link or (header == "CV" and value and not re.search(r"[/\\:]", str(value))):
                 cell.hyperlink = str(value)
                 cell.value = "Open posting" if link else value
-                cell.font = Font(color="0563C1", underline="single")
+                cell.font = Font(name="Calibri", color="0563C1", underline="single")
     for column, header in enumerate(headers, start=1):
         sheet.column_dimensions[get_column_letter(column)].width = COLUMNS.get(header, 20)
     status = get_column_letter(headers.index("Status") + 1)
