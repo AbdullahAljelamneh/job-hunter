@@ -168,7 +168,7 @@ def test_agents():
         idea = {"verdict": "fix", "issues": [{"where": "summary", "kind": "weak", "problem": "could be shorter"}]}
         post, seen = replies(base, idea, base, idea)
         done = cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)
-        assert done["ready"] and len(seen) == 4 and "Optional improvements" in (Path(done["path"]).parent / "notes.md").read_text()
+        assert done["ready"] and len(seen) == 4 and "Optional improvements" in Path(done["notes"]).read_text(encoding="utf-8")
         general = {"verdict": "fix", "issues": [{"where": "overall", "kind": "unsupported", "problem": "doubt"}]}
         post, seen = replies(base, general, base, general, base, general)
         assert not cv_agents.tailor_cv(JOB, "ai_engineer", CONFIG, post, **paths)["ready"] and len(seen) == 6

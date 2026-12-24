@@ -10,6 +10,7 @@ openrouter.json
 profiles.json
 data/
 tailored_cvs/
+/CVs/
 *.sqlite3*
 *.db
 *.pdf

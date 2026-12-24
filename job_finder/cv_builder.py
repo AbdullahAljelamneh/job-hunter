@@ -8,7 +8,7 @@ Command line (used by the tailor-cv skill):
     python job_finder/cv_builder.py show  --master M --profile ai_engineer
     python job_finder/cv_builder.py check --master M --draft D --job posting.txt
     python job_finder/cv_builder.py build --master M --draft D --job posting.txt --review R \
-        --company C --title T --url U --out tailored_cvs
+        --company C --title T --url U --out CVs
 """
 
 import argparse
@@ -18,11 +18,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import date
 from pathlib import Path
 
 MASTER_PATH = Path("data/cv/master.json")
-OUTPUT_DIR = Path("tailored_cvs")
+OUTPUT_DIR = Path("CVs")
 MAX_WORDS = 550  # about one page in this layout
 # Words that raise a claim. Allowed only where the user's own text already uses them.
 INFLATED = ("led", "leading", "lead", "managed", "headed", "spearheaded", "architected", "owned", "expert", "expertise",
@@ -448,18 +447,17 @@ def ats_check(path: str | Path, draft: dict, master: dict) -> list[str]:
     return problems
 
 
-def write_pdf(docx_path: Path) -> tuple[Path | None, int]:
-    """(pdf, pages) when LibreOffice is installed, else (None, 0)."""
+def count_pages(docx_path: Path) -> int:
+    """Pages when LibreOffice is installed to lay the file out, else 0 (unknown)."""
     office = shutil.which("soffice") or shutil.which("libreoffice")
     if not office:
-        return None, 0
-    with tempfile.TemporaryDirectory() as profile:
-        subprocess.run([office, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--convert-to", "pdf",
-                        "--outdir", str(docx_path.parent), str(docx_path)], capture_output=True, timeout=120, check=False)
-    pdf = docx_path.with_suffix(".pdf")
-    if not pdf.exists():
-        return None, 0
-    return pdf, len(re.findall(rb"/Type\s*/Page(?![s\w])", pdf.read_bytes()))
+        return 0
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        profile = Path(folder) / "profile"
+        subprocess.run([office, f"-env:UserInstallation={profile.as_uri()}", "--headless", "--convert-to", "pdf",
+                        "--outdir", folder, str(docx_path)], capture_output=True, timeout=120, check=False)
+        pdf = Path(folder) / docx_path.with_suffix(".pdf").name
+        return len(re.findall(rb"/Type\s*/Page(?![s\w])", pdf.read_bytes())) if pdf.exists() else 0
 
 
 def _file_part(text: str, limit: int = 60) -> str:
@@ -475,16 +473,15 @@ def cv_file_name(name: str, job: dict) -> str:
 
 def save_cv(draft: dict, master: dict, posting: str, job: dict, review: dict,
             out_dir: str | Path = OUTPUT_DIR) -> dict:
-    """Write the Word file and notes.md. `review` is the reviewer's {"verdict", "issues"}."""
+    """Write the Word file into out_dir and its notes into out_dir/notes. `review` is the reviewer's {"verdict", "issues"}."""
     left = guard(draft, master)
     if left:
         raise CVError("The draft still has problems: " + "; ".join(f"{p['where']}: {p['problem']}" for p in left))
-    folder = Path(out_dir) / _file_part(f"{date.today().isoformat()} {_file_part(job.get('company', ''), 40)} - "
-                                        f"{job.get('title', '')}", 110)
+    folder = Path(out_dir)
     path = folder / cv_file_name(master["name"], job)
     write_docx(draft, master, path)
     ats = ats_check(path, draft, master)
-    pdf, pages = write_pdf(path)
+    pages = count_pages(path)
     if pages > 1:
         ats.append(f"{pages} pages instead of one")
     keywords = keyword_report(draft, master, posting)
@@ -508,8 +505,10 @@ def save_cv(draft: dict, master: dict, posting: str, job: dict, review: dict,
     for heading, items in (("Check these before sending", doubts), ("Optional improvements", ideas)):
         if items:
             notes += ["", f"## {heading}"] + [f"- {i.get('where', '')}: {i.get('problem', '')}" for i in items]
-    (folder / "notes.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
-    return {"path": str(path), "pdf": str(pdf) if pdf else "", "pages": pages, "ready": ready, "status": status,
+    notes_path = folder / "notes" / f"{path.stem}.md"
+    notes_path.parent.mkdir(parents=True, exist_ok=True)
+    notes_path.write_text("\n".join(notes) + "\n", encoding="utf-8")
+    return {"path": str(path), "notes": str(notes_path), "pages": pages, "ready": ready, "status": status,
             "ats": ats, "keywords": keywords, "issues": issues}
 
 

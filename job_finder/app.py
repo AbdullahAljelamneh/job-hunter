@@ -64,7 +64,7 @@ def _render_cv(key: str, profile_id: str) -> None:
     cols[0].download_button("Tailored CV (Word)", path.read_bytes(), file_name=path.name, key=f"cv-{key}",
                             use_container_width=True)
     gaps = cv.get("keywords", {}).get("gaps", [])
-    cols[1].caption(("✓ Reviewed, ready to send, details in notes.md" if cv.get("ready") else "⚠️ Read it before sending, see notes.md")
+    cols[1].caption(("✓ Reviewed, ready to send, details in CVs/notes" if cv.get("ready") else "⚠️ Read it before sending, see CVs/notes")
                     + (f" · not in your CV: {', '.join(gaps[:5])}" if gaps else ""))
 
 
@@ -404,7 +404,7 @@ def render_ai_settings() -> None:
         tailor_top = st.slider("Matches that get a tailored CV per search", 0, 5,
                                int(config.get("tailor_top", ai_rank.DEFAULT_TAILOR_TOP)),
                                help="Needs data/cv/master.json. Your CV, without name and contact details, is sent to "
-                                    "the model. Files are saved in tailored_cvs. 0 turns it off.")
+                                    "the model. Files are saved in the CVs folder. 0 turns it off.")
         enabled = st.checkbox("Use AI", value=bool(config.get("enabled", True)))
         with st.expander("OpenRouter only"):
             key = st.text_input("OpenRouter API key", type="password", placeholder="sk-or-...",

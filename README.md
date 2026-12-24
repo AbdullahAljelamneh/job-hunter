@@ -88,7 +88,7 @@ mkdir data\cv
 copy master_cv.example.json data\cv\master.json
 ```
 
-Put every true fact from your CV in `data/cv/master.json`. With the AI step on, each search then writes a tailored CV for the top 3 matches to `tailored_cvs/`, with a `notes.md` that lists what the posting asks for and your CV lacks. Change the number, or set it to 0, under **Settings → AI**. Your CV text is sent to the model without your name and contact details. Both folders are git-ignored.
+Put every true fact from your CV in `data/cv/master.json`. With the AI step on, each search then writes a tailored CV for the top 3 matches to `CVs/`, named after the company and role. A note in `CVs/notes/` lists what the posting asks for and your CV lacks. Change the number, or set it to 0, under **Settings → AI**. Your CV text is sent to the model without your name and contact details. `data/` and `CVs/` are git-ignored.
 
 The same workflow is available to Claude Code as the `tailor-cv` skill in `.claude/skills/`.
 
