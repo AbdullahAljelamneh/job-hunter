@@ -1,11 +1,12 @@
 import csv
 import io
 import json
+from pathlib import Path
 from urllib.parse import urlparse
 
 import streamlit as st
 
-from job_finder import ai_rank
+from job_finder import ai_rank, cv_agents
 from job_finder.learning import job_snapshot, learn, top_features
 from job_finder.matching import format_posted, parse_json_field
 from job_finder.models import CompanySeed, SearchProfile
@@ -49,6 +50,24 @@ def _rate(row: dict, profile_id: str, label: int, reason: str) -> None:
     store.set_job_state(row["dedupe_key"], "saved" if label > 0 else "dismissed")
 
 
+def _render_cv(key: str, profile_id: str) -> None:
+    cv = store.get_setting(cv_agents.setting_key(key, profile_id))
+    if not cv:
+        return
+    if cv.get("error"):
+        st.caption(f"No tailored CV: {cv['error']}")
+        return
+    path = Path(cv["path"])
+    if not path.exists():
+        return
+    cols = st.columns([2, 3])
+    cols[0].download_button("Tailored CV (Word)", path.read_bytes(), file_name=path.name, key=f"cv-{key}",
+                            use_container_width=True)
+    gaps = cv.get("keywords", {}).get("gaps", [])
+    cols[1].caption(("✓ Reviewed, ready to send" if cv.get("ready") else "⚠️ Read it before sending, see notes.md")
+                    + (f" · not in your CV: {', '.join(gaps[:5])}" if gaps else ""))
+
+
 def _render_job(row: dict, section: str, profile_id: str = "") -> None:
     sources = parse_json_field(row, "source_names_json", [])
     roles = parse_json_field(row, "matched_roles_json", [])
@@ -75,6 +94,8 @@ def _render_job(row: dict, section: str, profile_id: str = "") -> None:
         st.markdown(line)
         if skills:
             st.caption("Your skills in it: " + ", ".join(skills[:8]))
+
+        _render_cv(key, profile_id)
 
         if section == "search":
             actions = st.columns([2, 1, 1, 1])
@@ -186,6 +207,10 @@ def render_search(profile: SearchProfile) -> None:
             line = st.empty()
             summary = run_search(store, profile, company_batch_size=COMPANY_BOARDS_PER_SEARCH, max_results=5,
                                  progress=lambda text: line.write(text))
+            for cv in cv_agents.tailor_top(store, store.run_jobs(summary["run_id"]), profile.profile_id,
+                                           progress=lambda text: line.write(text)):
+                if cv.get("error"):
+                    st.caption(f"CV skipped: {cv['error']}")
             status.update(label="Search finished", state="complete")
         st.session_state["last_run_id"] = summary["run_id"]
         st.session_state["last_run_summary"] = summary
@@ -374,12 +399,17 @@ def render_ai_settings() -> None:
         model_name = st.text_input("Model", value=config.get("model", ai_rank.DEFAULT_MODEL),
                                    help="Any OpenRouter model id. The default is small and cheap.")
         top_n = st.slider("Jobs sent to the AI per search", 5, 40, int(config.get("top_n", ai_rank.DEFAULT_TOP_N)), 5)
+        tailor_top = st.slider("Matches that get a tailored CV per search", 0, 5,
+                               int(config.get("tailor_top", ai_rank.DEFAULT_TAILOR_TOP)),
+                               help="Needs data/cv/master.json. Your CV, without name and contact details, is sent to "
+                                    "the model. Files are saved in tailored_cvs. 0 turns it off.")
         enabled = st.checkbox("Use AI re-rank", value=bool(config.get("enabled", True)))
         cols = st.columns(2)
         save = cols[0].form_submit_button("Save AI settings", use_container_width=True)
         remove = cols[1].form_submit_button("Remove saved key", use_container_width=True)
     if save:
-        ai_rank.save_config(api_key=key if key.strip() else None, model=model_name, top_n=top_n, enabled=enabled)
+        ai_rank.save_config(api_key=key if key.strip() else None, model=model_name, top_n=top_n, enabled=enabled,
+                            tailor_top=tailor_top)
         st.success("Saved. The next search will use these settings.")
         st.rerun()
     if remove:

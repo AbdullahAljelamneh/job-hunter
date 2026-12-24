@@ -1,0 +1,32 @@
+{
+  "name": "Sam Example",
+  "contact": ["Amman, Jordan | +000-000000000 | sam@example.com", "github.com/example"],
+  "experience": [
+    {
+      "id": "acme", "title": "ML Engineer", "company": "Acme", "location": "Remote", "dates": "Jan 2025 – Present",
+      "bullets": [
+        {"id": "acme.model", "text": "Built an image classifier in PyTorch that reached 0.91 AUC on 5,000 test images."},
+        {"id": "acme.api", "text": "Built the FastAPI service that serves the model, tested with pytest."}
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "bot", "title": "Support Bot", "dates": "2025", "link": "github.com/example/bot",
+      "bullets": [{"id": "bot.rag", "text": "Built a support chatbot with RAG over 200 help pages."}]
+    }
+  ],
+  "skills": {"ML": ["PyTorch", "scikit-learn"], "Backend": ["Python", "FastAPI", "Docker"]},
+  "languages": ["English (fluent)"],
+  "education": [{"degree": "B.Sc. Computer Science", "school": "Example University", "dates": "2020 – 2024", "detail": ""}],
+  "additional_experience": [],
+  "bases": {
+    "ai_engineer": {
+      "headline": "ML Engineer | PyTorch & Python Backend",
+      "summary": "ML engineer at Acme with a B.Sc. in Computer Science. I build models and the services that run them.",
+      "bullets": {"acme": ["acme.model", "acme.api"], "bot": ["bot.rag"]},
+      "projects": ["bot"],
+      "skill_groups": ["ML", "Backend"]
+    }
+  }
+}

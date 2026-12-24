@@ -19,6 +19,7 @@ CONFIG_PATH = Path("data/openrouter.json")
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 DEFAULT_TOP_N = 20
+DEFAULT_TAILOR_TOP = 3  # best matches per search that get a tailored CV
 
 
 class AIRankError(RuntimeError):
@@ -26,7 +27,8 @@ class AIRankError(RuntimeError):
 
 
 def load_config() -> dict:
-    config = {"api_key": "", "model": DEFAULT_MODEL, "top_n": DEFAULT_TOP_N, "enabled": True}
+    config = {"api_key": "", "model": DEFAULT_MODEL, "top_n": DEFAULT_TOP_N, "enabled": True,
+              "tailor_top": DEFAULT_TAILOR_TOP}
     if CONFIG_PATH.exists():
         try:
             saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -41,7 +43,7 @@ def load_config() -> dict:
 
 
 def save_config(api_key: str | None = None, model: str | None = None, top_n: int | None = None,
-                enabled: bool | None = None) -> None:
+                enabled: bool | None = None, tailor_top: int | None = None) -> None:
     current = {}
     if CONFIG_PATH.exists():
         try:
@@ -56,6 +58,8 @@ def save_config(api_key: str | None = None, model: str | None = None, top_n: int
         current["top_n"] = int(top_n)
     if enabled is not None:
         current["enabled"] = bool(enabled)
+    if tailor_top is not None:
+        current["tailor_top"] = int(tailor_top)
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(current, indent=2), encoding="utf-8")
 

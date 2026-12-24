@@ -12,6 +12,8 @@ A local-first job search assistant for AI and ML roles. It gathers listings from
 - **Explained scores.** Each match shows which titles, skills and location rules produced its score.
 - **Learns from feedback.** Every rating, and any note you add, moves similar jobs up or down by up to 25 points. This runs locally and needs no AI service.
 - **Optional AI re-rank.** With an [OpenRouter](https://openrouter.ai/) key, a small LLM re-scores the shortlist and gives a short reason. Results are cached, so an unchanged search is not billed twice.
+- **Tailors your CV.** For the top matches, one AI agent rewrites your CV for the posting and a second one reviews it. Code checks every claim against your real CV, so nothing is invented, and saves an ATS-safe Word file.
+- **Cleans up after itself.** Each search first deletes listings older than 60 days. Jobs you saved or rated are kept.
 - **Realistic filtering.** Drops stale posts, roles that are too senior, and remote jobs limited to countries you can't work from.
 - **Private by default.** Your profile, ratings, API key and job history stay in a git-ignored `data/` folder.
 
@@ -42,6 +44,9 @@ With the AI step on, the final score is 40% rules and learning, 60% AI fit.
 | `job_finder/matching.py` | Rule-based scoring and filters |
 | `job_finder/learning.py` | Learns feature weights from ratings |
 | `job_finder/ai_rank.py` | Optional LLM re-rank |
+| `job_finder/cv_agents.py` | CV tailor and reviewer agents |
+| `job_finder/cv_rules/` | The rules both agents follow |
+| `job_finder/cv_builder.py` | CV fact check, ATS check and Word output |
 | `job_finder/storage.py` | SQLite storage |
 
 ## Getting started
@@ -76,6 +81,17 @@ Pick your profile and positions in the sidebar, then press **Find jobs**.
 
 Add an OpenRouter key under **Settings → AI re-rank**, or set the `OPENROUTER_API_KEY` environment variable. When it is on, your profile, recent ratings and the shortlisted jobs are sent to OpenRouter.
 
+**5. Turn on CV tailoring (optional)**
+
+```powershell
+mkdir data\cv
+copy master_cv.example.json data\cv\master.json
+```
+
+Put every true fact from your CV in `data/cv/master.json`. With the AI step on, each search then writes a tailored CV for the top 3 matches to `tailored_cvs/`, with a `notes.md` that lists what the posting asks for and your CV lacks. Change the number, or set it to 0, under **Settings → AI re-rank**. Your CV text is sent to OpenRouter without your name and contact details. Both folders are git-ignored.
+
+The same workflow is available to Claude Code as the `tailor-cv` skill in `.claude/skills/`.
+
 ## Adapting it
 
 The location rules are written for a junior to mid-level candidate based in Jordan: worldwide remote and Jordan first, then the Gulf, then Europe. To change that, edit the location rules in `job_finder/matching.py` and the prompt in `job_finder/ai_rank.py`.
@@ -88,6 +104,8 @@ The tests run offline with fake responses:
 
 ```powershell
 python tests\test_ats_adapters.py .
+python tests\test_cleanup.py .
+python tests\test_cv.py .
 python tests\test_learning.py .
 python tests\test_new_sources.py .
 python tests\test_ranking.py .
