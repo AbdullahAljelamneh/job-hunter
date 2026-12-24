@@ -25,9 +25,9 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 TRACKER_PATH = Path("CVs/Job_Tracker.xlsx")
-COLUMNS = {"Found": 12, "Company": 24, "Role": 38, "Location": 24, "Status": 12, "Applied on": 12, "Reply": 44, "Link": 14, "CV": 46}
+COLUMNS = {"Found": 12, "Company": 24, "Role": 38, "Location": 24, "Status": 14, "Applied on": 12, "Reply": 44, "Link": 14, "CV": 46}
 STATUSES = {"Found": None, "Applied": "DDEBF7", "Interview": "FFF2CC", "Offer": "C6E0B4", "Rejected": "F8CBAD",
-            "Closed": "E7E6E6"}
+            "Closed": "E7E6E6", "Not interested": "E7E6E6"}
 
 
 class TrackerError(Exception):

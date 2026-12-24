@@ -21,7 +21,7 @@ Leave out `--cv` if no CV was made. Do not add jobs that were rejected or only m
 
 When the user says "I applied to X", do this at once: set the status to Applied. The date goes in by itself; add `--date YYYY-MM-DD` if they applied on another day. If the job is not in the sheet yet, add it first. Do not ask them which jobs they applied to.
 
-Status is Found, Applied, Interview, Offer, Rejected or Closed. Every job starts as Found. Set Applied only when the user says they applied, or the company's own email confirms it received the application.
+Status is Found, Applied, Interview, Offer, Rejected, Closed or Not interested. Every job starts as Found. When the user turns a job down, set Not interested instead of deleting the row, so it is not suggested again. Set Applied only when the user says they applied, or the company's own email confirms it received the application.
 
 ## When the main copy is not on the user's PC
 
@@ -33,7 +33,7 @@ If the PC is off or the file is open in Excel, skip 1 or 3 and leave the last sy
 
 ## Checking email for replies
 
-Read only: never send, reply, delete, move, or mark mail. For each row that is not Rejected or Closed, search for mail received since the last check, or since the Found date, from the company's domain, its name, or the hiring service it uses (Workable, Greenhouse, Lever, Ashby, Breezy, Bayt, LinkedIn). Open a message before judging it, and make sure it is about this application, not marketing or a job alert.
+Read only: never send, reply, delete, move, or mark mail. For each row that is not Rejected, Closed or Not interested, search for mail received since the last check, or since the Found date, from the company's domain, its name, or the hiring service it uses (Workable, Greenhouse, Lever, Ashby, Breezy, Bayt, LinkedIn). Open a message before judging it, and make sure it is about this application, not marketing or a job alert.
 
 - Interview or next step: Interview. Offer: Offer. Turned down: Rejected. Application received: Applied.
 - Put a one-line summary and the date in Reply. Leave out codes, links and private details.
