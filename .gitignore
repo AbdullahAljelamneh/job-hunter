@@ -15,6 +15,7 @@ tailored_cvs/
 *.db
 *.pdf
 *.docx
+*.xlsx
 
 # Local work that is not part of the app
 tmp/

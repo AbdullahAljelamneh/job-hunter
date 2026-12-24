@@ -13,6 +13,7 @@ A local-first job search assistant for AI and ML roles. It gathers listings from
 - **Learns from feedback.** Every rating, and any note you add, moves similar jobs up or down by up to 25 points. This runs locally and needs no AI service.
 - **Optional AI re-rank.** Claude re-scores the shortlist and gives a short reason, through [Claude Code](https://claude.com/claude-code) and your own Claude plan, with no API key. [OpenRouter](https://openrouter.ai/) works too. Results are cached, so an unchanged search is not scored twice.
 - **Tailors your CV.** For the top matches, one AI agent rewrites your CV for the posting and a second one reviews it. Code checks every claim against your real CV, so nothing is invented, and saves an ATS-safe Word file.
+- **Tracks your applications.** An Excel sheet lists each job you were given, its CV, its status and any reply.
 - **Cleans up after itself.** Each search first deletes listings older than 60 days. Jobs you saved or rated are kept.
 - **Realistic filtering.** Drops stale posts, roles that are too senior, and remote jobs limited to countries you can't work from.
 - **Private by default.** Your profile, ratings, API key and job history stay in a git-ignored `data/` folder.
@@ -47,6 +48,7 @@ With the AI step on, the final score is 40% rules and learning, 60% AI fit.
 | `job_finder/cv_agents.py` | CV tailor and reviewer agents |
 | `job_finder/cv_rules/` | The rules both agents follow |
 | `job_finder/cv_builder.py` | CV fact check, ATS check and Word output |
+| `job_finder/job_tracker.py` | Excel job tracker |
 | `job_finder/storage.py` | SQLite storage |
 
 ## Getting started
@@ -92,6 +94,17 @@ Put every true fact from your CV in `data/cv/master.json`. With the AI step on, 
 
 The same workflow is available to Claude Code as the `tailor-cv` skill in `.claude/skills/`.
 
+## Tracking applications
+
+`CVs/Job_Tracker.xlsx` has one row per job: when it was found, company, role, location, status, reply, link and CV. Change the status in Excel, or use the command:
+
+```powershell
+python job_finder\job_tracker.py add --company "Acme" --title "ML Engineer" --location "Remote" --url "https://example.com/job"
+python job_finder\job_tracker.py set --company "Acme" --status Applied
+```
+
+The Claude Code skill `track-jobs` in `.claude/skills/` does this for every job Claude reports, and can check your email for replies if you connect it. The app itself does not add its matches to the sheet.
+
 ## Adapting it
 
 The location rules are written for a junior to mid-level candidate based in Jordan: worldwide remote and Jordan first, then the Gulf, then Europe. To change that, edit the location rules in `job_finder/matching.py` and the prompt in `job_finder/ai_rank.py`.
@@ -109,6 +122,7 @@ python tests\test_cv.py .
 python tests\test_learning.py .
 python tests\test_new_sources.py .
 python tests\test_ranking.py .
+python tests\test_tracker.py .
 ```
 
 `tests/live_check.py` calls the real sources, and `tests/live_ai_check.py` runs a real search that uses the AI you set up.
