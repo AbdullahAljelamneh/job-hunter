@@ -7,6 +7,8 @@ description: Tailor the user's CV to a specific job posting and have a second ag
 
 Two agents and one checker. The tailor writes, `cv_builder.py` checks facts and layout, and a separate reviewer approves. Do this for every job you report, without being asked.
 
+Run both agents on Sonnet (`model: "sonnet"` in the Agent tool), because both need judgement. Use Haiku only for a simple side task, such as copying a posting's text to a file.
+
 In this repository the script is `job_finder/cv_builder.py`, `tailor.md` and `reviewer.md` are in `job_finder/cv_rules/`, the facts are in `data/cv/master.json` and output goes to `CVs/`. All CV data is private: never commit it or paste it into a public place.
 
 1. **Save the posting** as plain text, from the real page. If you cannot read the full posting, say so and skip the CV. Do not tailor from a title or a summary.
