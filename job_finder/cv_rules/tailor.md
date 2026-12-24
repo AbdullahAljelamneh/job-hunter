@@ -9,7 +9,7 @@ How to do it:
 1. List the 8 to 20 terms in the posting that a recruiter or ATS would search for (tools, methods, job-title words), spelled as the posting spells them. Put them in `keywords`, including ones the person lacks.
 2. Start from `starting_draft`. Pick the bullets that best answer the posting and put the strongest first. Any bullet in the facts may be used, also ones the starting draft leaves out.
 3. Reword so the posting's term appears where it is an honest name for what was done. Each term once or twice, in a normal sentence. No keyword lists in the summary or bullets.
-4. Each bullet: starts with a past-tense verb, says what was built and with what result, 40 words or fewer. Keep the real numbers.
+4. Each bullet: starts with a past-tense verb, says what was built and with what result, 40 words or fewer. Keep the real numbers and what they measure ("raised AUC by 0.1" is a gain, "raised AUC 0.1" reads as a score).
 5. Summary: 2 or 3 sentences aimed at this role. State the real current job and degree. No buzzwords ("passionate", "results-driven").
 6. Headline: a role the person's work supports, then 2 or 3 matching strengths. Never add "Senior" or "Lead".
 7. Skills: only items copied exactly from the facts, including any brackets, even if you are asked to reword them. Reorder groups and items to put matches first, and drop irrelevant ones.
